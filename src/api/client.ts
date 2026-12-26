@@ -1,0 +1,135 @@
+import createClient from 'openapi-fetch'
+import type { components as PostComponents, paths as PostPaths } from './generated/post-service'
+import type { components as UserComponents, paths as UserPaths } from './generated/user-service'
+
+export type User = UserComponents['schemas']['UserDto']
+export type Post = PostComponents['schemas']['PostDto']
+export type FeedPost = PostComponents['schemas']['RedisPostDto']
+export type Comment = PostComponents['schemas']['CommentDto']
+
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+const options = {
+  baseUrl: window.location.origin,
+  // Looked up on every call so that tests can replace it
+  fetch: (request: Request) => globalThis.fetch(request),
+}
+const users = createClient<UserPaths>(options)
+const posts = createClient<PostPaths>(options)
+
+const COMMENTS_LIMIT = 100
+
+type Result<T> = { data?: T; error?: unknown; response: Response }
+
+async function unwrap<T>(call: Promise<Result<T>>): Promise<T> {
+  const { data, error, response } = await call
+  if (!response.ok || data === undefined) {
+    throw new ApiError(response.status, messageFrom(error, response.status))
+  }
+  return data
+}
+
+/** For calls that answer without a body. */
+async function checkOk(call: Promise<Result<unknown>>): Promise<void> {
+  const { error, response } = await call
+  if (!response.ok) throw new ApiError(response.status, messageFrom(error, response.status))
+}
+
+function messageFrom(error: unknown, status: number): string {
+  if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {
+    return error.message
+  }
+  return status >= 500
+    ? 'The backend did not answer. Check that both services are running.'
+    : `The request failed (${status}).`
+}
+
+const as = (viewerId: string) => ({ 'x-user-id': viewerId })
+
+export function getUser(viewerId: string, userId: string): Promise<User> {
+  return unwrap(users.GET('/api/v1/users/{userId}', { params: { header: as(viewerId), path: { userId } } }))
+}
+
+export function getPublishedPosts(viewerId: string, userId: string): Promise<Post[]> {
+  return unwrap(
+    posts.GET('/api/v1/posts/all/author/{userId}/published', { params: { header: as(viewerId), path: { userId } } }),
+  )
+}
+
+export function getPost(viewerId: string, id: number): Promise<Post> {
+  return unwrap(posts.GET('/api/v1/posts/{id}', { params: { header: as(viewerId), path: { id } } }))
+}
+
+export async function getComments(viewerId: string, postId: number): Promise<Comment[]> {
+  const page = await unwrap(
+    posts.GET('/api/v1/comments/{postId}', {
+      params: { header: as(viewerId), path: { postId }, query: { pageable: { page: 0, size: COMMENTS_LIMIT } } },
+      // Spring expects ?page=0&size=100, not a nested "pageable" object
+      querySerializer: ({ pageable }) => `page=${pageable.page}&size=${pageable.size}`,
+    }),
+  )
+  return page.content ?? []
+}
+
+export function addComment(viewerId: string, postId: number, content: string): Promise<Comment> {
+  return unwrap(
+    posts.POST('/api/v1/comments/new', {
+      params: { header: as(viewerId) },
+      body: { postId, content, authorId: viewerId },
+    }),
+  )
+}
+
+export function getDrafts(viewerId: string): Promise<Post[]> {
+  return unwrap(
+    posts.GET('/api/v1/posts/drafts/users/{id}', { params: { header: as(viewerId), path: { id: viewerId } } }),
+  )
+}
+
+export function createDraft(viewerId: string, content: string): Promise<Post> {
+  return unwrap(
+    posts.POST('/api/v1/posts/drafts', {
+      params: { header: as(viewerId) },
+      // The backend requires an id here but replaces it with a new one
+      body: { id: 0, content, authorId: viewerId },
+    }),
+  )
+}
+
+export function publishPost(viewerId: string, id: number): Promise<Post> {
+  return unwrap(posts.POST('/api/v1/posts/{id}/publish', { params: { header: as(viewerId), path: { id } } }))
+}
+
+/** The backend sends this many posts per call, or fewer when there are no more. */
+export const FEED_PAGE_SIZE = 20
+
+/** Newest posts by people the viewer follows, or the ones that come after `afterPostId`. */
+export async function getFeed(viewerId: string, afterPostId?: number): Promise<FeedPost[]> {
+  const feed = await unwrap(
+    posts.GET('/api/v1/feed', {
+      // The API description leaves out this header, but the backend needs it
+      headers: as(viewerId),
+      params: { query: { postId: afterPostId } },
+    }),
+  )
+  return feed.dtos ?? []
+}
+
+export function follow(viewerId: string, followeeId: string): Promise<void> {
+  return checkOk(
+    users.PUT('/api/v1/users/{followeeId}/follow', { params: { header: as(viewerId), path: { followeeId } } }),
+  )
+}
+
+export function unfollow(viewerId: string, followeeId: string): Promise<void> {
+  return checkOk(
+    users.DELETE('/api/v1/users/{followeeId}/follow', { params: { header: as(viewerId), path: { followeeId } } }),
+  )
+}

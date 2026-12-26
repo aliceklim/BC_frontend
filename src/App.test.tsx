@@ -1,0 +1,243 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { App } from './App'
+
+const ALICE = '00000000-0000-0000-0000-000000000001'
+const BOB = '00000000-0000-0000-0000-000000000002'
+const users: Record<string, object> = {
+  [ALICE]: { id: ALICE, name: 'Alice', surname: 'Klim' },
+  [BOB]: { id: BOB, name: 'Bob', surname: 'Smith' },
+}
+const post = { id: 7, content: 'Hello world', authorId: ALICE, publishedAt: [2026, 12, 26, 21, 24], commentsId: [] }
+
+let comments: object[]
+let requests: { method: string; url: URL; viewer: string | null; body: unknown }[]
+let followers: Record<string, string[]>
+let feed: { id: number; content: string; authorId: string; publishedAt: string }[]
+let drafts: { id: number; content: string }[]
+let published: object[]
+let publishError: string | null
+let commentError: { status: number; message: string } | null
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+beforeEach(() => {
+  comments = []
+  requests = []
+  commentError = null
+  followers = { [ALICE]: [], [BOB]: [] }
+  feed = []
+  drafts = []
+  published = [post]
+  publishError = null
+  vi.stubGlobal('fetch', async (request: Request) => {
+    const url = new URL(request.url)
+    const text = await request.text()
+    const body = text ? JSON.parse(text) : null
+    requests.push({ method: request.method, url, viewer: request.headers.get('x-user-id'), body })
+    const path = url.pathname.replace('/api/v1', '')
+    if (path.endsWith('/follow')) {
+      const id = path.split('/')[2]
+      const viewer = request.headers.get('x-user-id')!
+      followers[id] = request.method === 'PUT' ? [viewer] : []
+      return new Response(null, { status: 204 })
+    }
+    if (path.startsWith('/users/')) {
+      const id = path.slice('/users/'.length)
+      const followeeIds = Object.keys(followers).filter((other) => followers[other].includes(id))
+      return json({ ...users[id], followerIds: followers[id], followeeIds })
+    }
+    if (path === `/posts/all/author/${ALICE}/published`) return json(published)
+    if (path === `/posts/drafts/users/${ALICE}`) return json(drafts)
+    if (path === '/posts/drafts') {
+      const draft = { ...body, id: 20 + drafts.length, createdAt: [2026, 12, 26, 21, 40] }
+      drafts = [draft, ...drafts]
+      return json(draft)
+    }
+    if (path.endsWith('/publish')) {
+      if (publishError) return json({ message: publishError }, 500)
+      const id = Number(path.split('/')[2])
+      const draft = { ...drafts.find((item) => item.id === id), publishedAt: [2026, 12, 26, 21, 41] }
+      drafts = drafts.filter((item) => item.id !== id)
+      published = [draft, ...published]
+      return json(draft)
+    }
+    if (path === '/feed') {
+      const after = url.searchParams.get('postId')
+      const start = after ? feed.findIndex((item) => item.id === Number(after)) + 1 : 0
+      return json({ dtos: feed.slice(start, start + 20) })
+    }
+    if (path === '/posts/7') return json(post)
+    if (path === '/comments/7') return json({ content: comments })
+    if (path === '/comments/new') {
+      if (commentError) return json({ message: commentError.message }, commentError.status)
+      const created = { ...body, id: comments.length + 1, createdAt: [2026, 12, 26, 21, 30] }
+      comments.push(created)
+      return json(created)
+    }
+    return json({ message: 'Not found' }, 404)
+  })
+})
+
+function renderApp(path = '/') {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={[path]}>
+        <App userIds={[ALICE, BOB]} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+it('goes from a user to their post and adds a comment as the chosen user', async () => {
+  const user = userEvent.setup()
+  renderApp()
+  await screen.findByRole('option', { name: 'Bob Smith' })
+  await user.selectOptions(screen.getByLabelText('Acting as'), BOB)
+  await user.click(await screen.findByRole('link', { name: /Alice Klim/ }))
+  await user.click(await screen.findByRole('link', { name: /Hello world/ }))
+  await screen.findByText(/No comments yet/)
+
+  await user.type(screen.getByLabelText('Add a comment'), '  Nice post  ')
+  await user.click(screen.getByRole('button', { name: 'Post comment' }))
+
+  const comment = (await screen.findByText('Nice post')).closest('li')!
+  expect(within(comment).getByRole('link', { name: 'Bob Smith' })).toBeInTheDocument()
+  expect(screen.getByLabelText('Add a comment')).toHaveValue('')
+  const sent = requests.find((request) => request.method === 'POST')!
+  expect(sent.viewer).toBe(BOB)
+  expect(sent.body).toEqual({ postId: 7, content: 'Nice post', authorId: BOB })
+})
+
+it('asks for comments with plain page and size parameters', async () => {
+  renderApp('/posts/7')
+  await screen.findByText(/No comments yet/)
+  expect(requests.find((request) => request.url.pathname.endsWith('/comments/7'))!.url.search).toBe('?page=0&size=100')
+})
+
+it('keeps the text and shows the reason when a comment is refused', async () => {
+  commentError = { status: 500, message: 'Only author can perform this action' }
+  const user = userEvent.setup()
+  renderApp('/posts/7')
+  await user.type(await screen.findByLabelText('Add a comment'), 'Hi')
+  await user.click(screen.getByRole('button', { name: 'Post comment' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Only author can perform this action')
+  expect(screen.getByLabelText('Add a comment')).toHaveValue('Hi')
+})
+
+it('does not allow an empty comment', async () => {
+  const user = userEvent.setup()
+  renderApp('/posts/7')
+  await user.type(await screen.findByLabelText('Add a comment'), '   ')
+  expect(screen.getByRole('button', { name: 'Post comment' })).toBeDisabled()
+})
+
+const postCalls = () =>
+  requests.filter((request) => request.method === 'POST').map((request) => request.url.pathname.replace('/api/v1', ''))
+
+it('publishes a new post', async () => {
+  const user = userEvent.setup()
+  renderApp(`/users/${ALICE}`)
+  await user.type(await screen.findByLabelText('Write a post'), ' My news ')
+  await user.click(screen.getByRole('button', { name: 'Publish' }))
+
+  expect(await screen.findByRole('link', { name: /My news/ })).toHaveAttribute('href', '/posts/20')
+  expect(screen.getByLabelText('Write a post')).toHaveValue('')
+  expect(screen.queryByRole('heading', { name: 'Drafts' })).not.toBeInTheDocument()
+  expect(postCalls()).toEqual(['/posts/drafts', '/posts/20/publish'])
+  expect(requests.find((request) => request.method === 'POST')!.body).toEqual({
+    id: 0,
+    content: 'My news',
+    authorId: ALICE,
+  })
+})
+
+it('saves a draft and publishes it later', async () => {
+  const user = userEvent.setup()
+  renderApp(`/users/${ALICE}`)
+  await user.type(await screen.findByLabelText('Write a post'), 'For later')
+  await user.click(screen.getByRole('button', { name: 'Save as draft' }))
+
+  await screen.findByRole('heading', { name: 'Drafts' })
+  expect(postCalls()).toEqual(['/posts/drafts'])
+  expect(screen.queryByRole('link', { name: /For later/ })).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Publish draft' }))
+  expect(await screen.findByRole('link', { name: /For later/ })).toBeInTheDocument()
+})
+
+it('keeps the text as a draft when publishing fails', async () => {
+  publishError = 'Kafka is down'
+  const user = userEvent.setup()
+  renderApp(`/users/${ALICE}`)
+  await user.type(await screen.findByLabelText('Write a post'), 'Important')
+  await user.click(screen.getByRole('button', { name: 'Publish' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('saved as a draft but could not be published: Kafka is down')
+  expect(await screen.findByRole('button', { name: 'Publish draft' })).toBeInTheDocument()
+  // Empty, so pressing Publish again cannot create the same post twice
+  expect(screen.getByLabelText('Write a post')).toHaveValue('')
+})
+
+it('only offers to write posts on your own page', async () => {
+  renderApp(`/users/${BOB}`)
+  await screen.findByRole('heading', { name: 'Bob Smith' })
+  expect(screen.queryByLabelText('Write a post')).not.toBeInTheDocument()
+})
+
+const feedPosts = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    id: 100 - index,
+    content: `Feed post ${index + 1}.`,
+    authorId: ALICE,
+    publishedAt: '2026-12-26T21:24:51',
+  }))
+
+it('shows the feed of the chosen user and loads older posts', async () => {
+  feed = feedPosts(23)
+  localStorage.setItem('viewerId', BOB)
+  const user = userEvent.setup()
+  renderApp('/feed')
+
+  expect(await screen.findByText('Feed post 1.')).toBeInTheDocument()
+  expect(screen.getAllByText('26 Dec 2026, 21:24', { exact: false })).toHaveLength(20)
+  expect(screen.queryByText('Feed post 21.')).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Show older posts' }))
+  expect(await screen.findByText('Feed post 23.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Show older posts' })).not.toBeInTheDocument()
+
+  const feedRequests = requests.filter((request) => request.url.pathname === '/api/v1/feed')
+  expect(feedRequests.map((request) => request.url.search)).toEqual(['', '?postId=81'])
+  expect(feedRequests.every((request) => request.viewer === BOB)).toBe(true)
+})
+
+it('explains an empty feed', async () => {
+  renderApp('/feed')
+  expect(await screen.findByText(/Nothing here yet/)).toBeInTheDocument()
+})
+
+it('follows and unfollows another user', async () => {
+  const user = userEvent.setup()
+  renderApp(`/users/${BOB}`)
+  await user.click(await screen.findByRole('button', { name: 'Follow Bob Smith' }))
+
+  const unfollow = await screen.findByRole('button', { name: 'Unfollow Bob Smith' })
+  expect(screen.getByText('1 follower · 0 following')).toBeInTheDocument()
+  expect(followers[BOB]).toEqual([ALICE])
+
+  await user.click(unfollow)
+  expect(await screen.findByRole('button', { name: 'Follow Bob Smith' })).toBeInTheDocument()
+  expect(followers[BOB]).toEqual([])
+})
+
+it('does not offer to follow yourself', async () => {
+  renderApp(`/users/${ALICE}`)
+  await screen.findByRole('heading', { name: 'Alice Klim' })
+  expect(screen.queryByRole('button', { name: /follow/i })).not.toBeInTheDocument()
+})
