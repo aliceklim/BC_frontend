@@ -226,3 +226,38 @@ export function leaveEvent(viewerId: string, eventId: string): Promise<void> {
     }),
   )
 }
+
+export type Goal = UserComponents['schemas']['GoalDto']
+
+// The API description leaves out the user header for skills and goals too
+
+export function addSkill(viewerId: string, title: string): Promise<void> {
+  return checkOk(users.POST('/api/v1/skills/mine', { headers: as(viewerId), body: { title } }))
+}
+
+export function removeSkill(viewerId: string, skillId: string): Promise<void> {
+  return checkOk(
+    users.DELETE('/api/v1/skills/mine/{skillId}', { headers: as(viewerId), params: { path: { skillId } } }),
+  )
+}
+
+export function createGoal(viewerId: string, title: string, description: string): Promise<void> {
+  return checkOk(users.POST('/api/v1/goals', { headers: as(viewerId), body: { title, description } }))
+}
+
+export function completeGoal(viewerId: string, goalId: string): Promise<void> {
+  return checkOk(
+    users.PUT('/api/v1/goals/{goalId}/complete', { headers: as(viewerId), params: { path: { goalId } } }),
+  )
+}
+
+export function deleteGoal(viewerId: string, goalId: string): Promise<void> {
+  return checkOk(
+    users.DELETE('/api/v1/goals/{goalId}', {
+      headers: as(viewerId),
+      params: { path: { goalId } },
+      // The answer has no body, so there is no JSON to read
+      parseAs: 'text',
+    }),
+  )
+}

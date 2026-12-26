@@ -12,6 +12,8 @@ export default defineConfig({
       '/api/v1/users': userService,
       // Covers both /event and /events
       '/api/v1/event': userService,
+      '/api/v1/skills': userService,
+      '/api/v1/goals': userService,
       '/api/v1/posts': postService,
       '/api/v1/comments': postService,
       '/api/v1/feed': postService,

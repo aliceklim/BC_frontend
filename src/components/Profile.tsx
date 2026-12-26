@@ -4,15 +4,15 @@ import { plural } from '../lib/plural'
 import { fullName } from '../user/useUser'
 import { useViewer } from '../user/viewer'
 import { FollowButton } from './FollowButton'
+import { Goals } from './Goals'
 import { MAX_EXPERIENCE, ProfileForm } from './ProfileForm'
+import { Skills } from './Skills'
 
 export function Profile({ user }: { user: User & { id: string } }) {
   const { viewerId } = useViewer()
   const [isEditing, setIsEditing] = useState(false)
   const isOwn = user.id === viewerId
   const place = [user.city, user.country?.title].filter(Boolean).join(', ')
-  const skills = user.skills ?? []
-  const goals = user.goals ?? []
 
   if (isEditing) return <ProfileForm user={user} onClose={() => setIsEditing(false)} />
   return (
@@ -36,30 +36,8 @@ export function Profile({ user }: { user: User & { id: string } }) {
         <FollowButton user={user} />
       )}
 
-      {skills.length > 0 && (
-        <>
-          <h2>Skills</h2>
-          <ul className="tags">
-            {skills.map((skill) => (
-              <li key={skill.id}>{skill.title}</li>
-            ))}
-          </ul>
-        </>
-      )}
-      {goals.length > 0 && (
-        <>
-          <h2>Goals</h2>
-          <ul className="list">
-            {goals.map((goal) => (
-              <li key={goal.id} className="card">
-                <strong>{goal.title}</strong>
-                {goal.description && <p className="content">{goal.description}</p>}
-                <span className="muted">{goal.status === 'COMPLETED' ? 'Completed' : 'In progress'}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      <Skills user={user} isOwn={isOwn} />
+      <Goals user={user} isOwn={isOwn} />
     </section>
   )
 }

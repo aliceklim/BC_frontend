@@ -19,6 +19,7 @@ const initialUsers: Record<string, object> = {
   },
 }
 let users: typeof initialUsers
+type Item = { id: string; title: string; status?: string }
 const post = { id: 7, content: 'Hello world', authorId: ALICE, publishedAt: [2026, 12, 26, 21, 24], commentsId: [] }
 
 const event = {
@@ -94,6 +95,28 @@ beforeEach(() => {
       if (joinError) return json({ message: joinError }, 400)
       participants = action === 'register' ? [...participants, id] : participants.filter((other) => other !== id)
       return new Response('', { status: 200 })
+    }
+    if (path.startsWith('/skills/mine') || path.startsWith('/goals')) {
+      const id = request.headers.get('x-user-id')!
+      const [, kind, second, third] = path.split('/')
+      const owner = users[id] as { skills?: Item[]; goals?: Item[] }
+      const field = kind === 'skills' ? 'skills' : 'goals'
+      const items = owner[field] ?? []
+      const itemId = kind === 'skills' ? third : second
+      if (request.method === 'POST') {
+        if (items.some((item) => item.title === body.title)) return json({ message: 'You already have this skill' }, 400)
+        const status = field === 'goals' ? 'ACTIVE' : undefined
+        users[id] = { ...owner, [field]: [...items, { ...body, id: `new${items.length}`, status }] }
+      } else if (request.method === 'PUT') {
+        users[id] = {
+          ...owner,
+          [field]: items.map((item) => (item.id === itemId ? { ...item, status: 'COMPLETED' } : item)),
+        }
+      } else {
+        users[id] = { ...owner, [field]: items.filter((item) => item.id !== itemId) }
+        return new Response(field === 'skills' ? null : '', { status: field === 'skills' ? 204 : 200 })
+      }
+      return json({})
     }
     if (path === '/users/me') {
       const id = request.headers.get('x-user-id')!
@@ -487,4 +510,59 @@ it('asks before deleting your event', async () => {
   await user.click(screen.getByRole('button', { name: 'Yes, delete' }))
   expect(await screen.findByText(/No upcoming events/)).toBeInTheDocument()
   expect(events).toEqual([])
+})
+
+it('adds and removes your skills', async () => {
+  const user = userEvent.setup()
+  renderApp(`/users/${ALICE}`)
+  expect(await screen.findByText(/No skills yet/)).toBeInTheDocument()
+  const box = screen.getByLabelText('Add a skill')
+  await user.type(box, ' SQL {Enter}')
+  const remove = await screen.findByRole('button', { name: 'Remove SQL' })
+  expect(box).toHaveValue('')
+
+  await user.type(box, 'SQL{Enter}')
+  expect(await screen.findByRole('alert')).toHaveTextContent('You already have this skill')
+
+  await user.click(remove)
+  expect(await screen.findByText(/No skills yet/)).toBeInTheDocument()
+})
+
+it('creates, completes and deletes a goal', async () => {
+  const user = userEvent.setup()
+  renderApp(`/users/${ALICE}`)
+  await user.type(await screen.findByLabelText(/New goal/), 'Go')
+  expect(screen.getByRole('button', { name: 'Create goal' })).toBeDisabled()
+  await user.type(screen.getByLabelText(/New goal/), ' deep')
+  await user.type(screen.getByLabelText(/Details/), 'Every day')
+  await user.click(screen.getByRole('button', { name: 'Create goal' }))
+
+  await user.click(await screen.findByRole('button', { name: 'Mark as completed: Go deep' }))
+  expect(await screen.findByText('Completed')).toBeInTheDocument()
+  expect(screen.getByText('Every day')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Mark as completed/ })).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Delete goal: Go deep' }))
+  await user.click(screen.getByRole('button', { name: 'Yes, delete' }))
+  expect(await screen.findByText(/No goals yet/)).toBeInTheDocument()
+})
+
+it('allows three goals in progress, not counting completed ones', async () => {
+  const goal = (id: string, status = 'ACTIVE') => ({ id, title: `Goal ${id}`, status })
+  users[ALICE] = { ...users[ALICE], goals: [goal('1'), goal('2'), goal('3'), goal('4', 'COMPLETED')] }
+  const user = userEvent.setup()
+  renderApp(`/users/${ALICE}`)
+  expect(await screen.findByText(/You can have 3 goals in progress/)).toBeInTheDocument()
+  expect(screen.queryByLabelText(/New goal/)).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Mark as completed: Goal 1' }))
+  expect(await screen.findByLabelText(/New goal/)).toBeInTheDocument()
+})
+
+it("does not offer to change someone else's skills and goals", async () => {
+  renderApp(`/users/${BOB}`)
+  await screen.findByText('Learn Kafka')
+  expect(screen.queryByRole('button', { name: /Remove|Mark as completed|Delete/ })).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('Add a skill')).not.toBeInTheDocument()
+  expect(screen.queryByLabelText(/New goal/)).not.toBeInTheDocument()
 })
