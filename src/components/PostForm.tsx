@@ -1,10 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { createDraft, publishPost } from '../api/client'
+import { createDraft, MAX_TEXT_LENGTH, publishPost } from '../api/client'
 import { useViewer } from '../user/viewer'
 import { ErrorMessage } from './Status'
-
-const MAX_LENGTH = 4096
 
 type Submission = { content: string; publish: boolean }
 
@@ -48,7 +46,7 @@ export function PostForm() {
       <textarea
         id="new-post"
         rows={4}
-        maxLength={MAX_LENGTH}
+        maxLength={MAX_TEXT_LENGTH}
         value={text}
         disabled={isPending}
         onChange={(event) => setText(event.target.value)}

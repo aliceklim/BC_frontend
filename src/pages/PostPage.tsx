@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { getComments, getPost } from '../api/client'
 import { CommentForm } from '../components/CommentForm'
+import { OwnPostActions } from '../components/OwnPostActions'
 import { ErrorMessage, Loading } from '../components/Status'
 import { UserName } from '../components/UserName'
 import { compareDates, formatDate } from '../lib/dates'
@@ -10,6 +11,7 @@ import { useViewer } from '../user/viewer'
 export function PostPage() {
   const postId = Number(useParams().postId)
   const { viewerId } = useViewer()
+  const navigate = useNavigate()
   const post = useQuery({ queryKey: ['post', postId], queryFn: () => getPost(viewerId, postId) })
   const comments = useQuery({
     queryKey: ['comments', postId],
@@ -20,13 +22,24 @@ export function PostPage() {
   if (post.error) return <ErrorMessage error={post.error} onRetry={() => void post.refetch()} />
   if (!post.data) return <Loading />
 
+  const content = <h1 className="content">{post.data.content}</h1>
   return (
     <>
       <article className="post">
         <p className="muted">
           <UserName userId={post.data.authorId} /> · {formatDate(post.data.publishedAt)}
         </p>
-        <h1 className="content">{post.data.content}</h1>
+        {post.data.authorId === viewerId ? (
+          <OwnPostActions
+            key={postId}
+            post={post.data}
+            onDeleted={() => void navigate(`/users/${viewerId}`, { replace: true })}
+          >
+            {content}
+          </OwnPostActions>
+        ) : (
+          content
+        )}
       </article>
 
       <h2>Comments</h2>

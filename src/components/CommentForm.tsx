@@ -1,10 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { addComment } from '../api/client'
+import { addComment, MAX_TEXT_LENGTH } from '../api/client'
 import { useViewer } from '../user/viewer'
 import { ErrorMessage } from './Status'
-
-const MAX_LENGTH = 4096
 
 export function CommentForm({ postId }: { postId: number }) {
   const { viewerId } = useViewer()
@@ -33,7 +31,7 @@ export function CommentForm({ postId }: { postId: number }) {
       <textarea
         id="comment"
         rows={3}
-        maxLength={MAX_LENGTH}
+        maxLength={MAX_TEXT_LENGTH}
         value={text}
         disabled={isPending}
         onChange={(event) => setText(event.target.value)}

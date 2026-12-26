@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getDrafts, publishPost, type Post } from '../api/client'
 import { formatDate } from '../lib/dates'
 import { useViewer } from '../user/viewer'
+import { OwnPostActions } from './OwnPostActions'
 import { ErrorMessage, Loading } from './Status'
 
 function Draft({ draft }: { draft: Post }) {
@@ -13,14 +14,18 @@ function Draft({ draft }: { draft: Post }) {
   })
   return (
     <li className="card">
-      <p className="content">{draft.content}</p>
-      <span className="muted">Saved {formatDate(draft.createdAt)}</span>
-      {error && <ErrorMessage error={error} />}
-      <div className="actions">
-        <button type="button" className="secondary" disabled={isPending} onClick={() => mutate()}>
-          {isPending ? 'Publishing…' : 'Publish draft'}
-        </button>
-      </div>
+      <OwnPostActions
+        post={draft}
+        actions={
+          <button type="button" className="secondary" disabled={isPending} onClick={() => mutate()}>
+            {isPending ? 'Publishing…' : 'Publish draft'}
+          </button>
+        }
+      >
+        <p className="content">{draft.content}</p>
+        <span className="muted">Saved {formatDate(draft.createdAt)}</span>
+        {error && <ErrorMessage error={error} />}
+      </OwnPostActions>
     </li>
   )
 }

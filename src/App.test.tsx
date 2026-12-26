@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -20,6 +20,7 @@ let feed: { id: number; content: string; authorId: string; publishedAt: string }
 let drafts: { id: number; content: string }[]
 let published: object[]
 let publishError: string | null
+let editError: string | null
 let commentError: { status: number; message: string } | null
 
 const json = (body: unknown, status = 200) =>
@@ -34,6 +35,7 @@ beforeEach(() => {
   drafts = []
   published = [post]
   publishError = null
+  editError = null
   vi.stubGlobal('fetch', async (request: Request) => {
     const url = new URL(request.url)
     const text = await request.text()
@@ -71,7 +73,20 @@ beforeEach(() => {
       const start = after ? feed.findIndex((item) => item.id === Number(after)) + 1 : 0
       return json({ dtos: feed.slice(start, start + 20) })
     }
-    if (path === '/posts/7') return json(post)
+    if (path === '/posts/edit') {
+      if (editError) return json({ message: editError }, 403)
+      for (const list of [drafts, published] as { id: number; content: string }[][]) {
+        const index = list.findIndex((item) => item.id === body.id)
+        if (index >= 0) return json((list[index] = { ...list[index], content: body.content }))
+      }
+    }
+    if (path.endsWith('/soft-delete')) {
+      const id = Number(path.split('/')[2])
+      drafts = drafts.filter((item) => item.id !== id)
+      published = published.filter((item) => (item as typeof post).id !== id)
+      return new Response('', { status: 200 })
+    }
+    if (path === '/posts/7') return json(published.find((item) => (item as typeof post).id === 7))
     if (path === '/comments/7') return json({ content: comments })
     if (path === '/comments/new') {
       if (commentError) return json({ message: commentError.message }, commentError.status)
@@ -240,4 +255,70 @@ it('does not offer to follow yourself', async () => {
   renderApp(`/users/${ALICE}`)
   await screen.findByRole('heading', { name: 'Alice Klim' })
   expect(screen.queryByRole('button', { name: /follow/i })).not.toBeInTheDocument()
+})
+
+it('edits your own post', async () => {
+  const user = userEvent.setup()
+  renderApp('/posts/7')
+  await user.click(await screen.findByRole('button', { name: 'Edit' }))
+  const box = screen.getByLabelText('Edit post')
+  expect(box).toHaveValue('Hello world')
+  await user.clear(box)
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await user.type(box, 'Better text')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+
+  expect(await screen.findByRole('heading', { name: 'Better text' })).toBeInTheDocument()
+  expect(requests.find((request) => request.url.pathname.endsWith('/edit'))!.body).toEqual({
+    id: 7,
+    content: 'Better text',
+    authorId: ALICE,
+  })
+})
+
+it('keeps the changed text when an edit is refused', async () => {
+  editError = 'Only author can perform this action'
+  const user = userEvent.setup()
+  renderApp('/posts/7')
+  await user.click(await screen.findByRole('button', { name: 'Edit' }))
+  await user.type(screen.getByLabelText('Edit post'), '!')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Only author can perform this action')
+  expect(screen.getByLabelText('Edit post')).toHaveValue('Hello world!')
+})
+
+it('asks before deleting a post and then returns to your page', async () => {
+  const user = userEvent.setup()
+  renderApp('/posts/7')
+  await user.click(await screen.findByRole('button', { name: 'Delete' }))
+  await user.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(requests.some((request) => request.url.pathname.endsWith('/soft-delete'))).toBe(false)
+
+  await user.click(screen.getByRole('button', { name: 'Delete' }))
+  await user.click(screen.getByRole('button', { name: 'Yes, delete' }))
+  expect(await screen.findByRole('heading', { name: 'Alice Klim' })).toBeInTheDocument()
+  expect(await screen.findByText('No posts yet.')).toBeInTheDocument()
+})
+
+it('edits and deletes a draft', async () => {
+  drafts = [{ id: 30, content: 'Idea' }]
+  const user = userEvent.setup()
+  renderApp(`/users/${ALICE}`)
+  await user.click(await screen.findByRole('button', { name: 'Edit' }))
+  await user.type(screen.getByLabelText('Edit post'), ' two')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByText('Idea two')).toBeInTheDocument()
+
+  await user.click(await screen.findByRole('button', { name: 'Delete' }))
+  await user.click(screen.getByRole('button', { name: 'Yes, delete' }))
+  await waitFor(() => expect(screen.queryByText('Idea two')).not.toBeInTheDocument())
+})
+
+it("does not offer to change someone else's post", async () => {
+  localStorage.setItem('viewerId', BOB)
+  renderApp('/posts/7')
+  await screen.findByRole('heading', { name: 'Hello world' })
+  expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
 })

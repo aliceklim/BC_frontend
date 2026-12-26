@@ -152,6 +152,11 @@ button.secondary {
   color: var(--accent);
 }
 
+button.danger {
+  border-color: var(--error);
+  background: var(--error);
+}
+
 button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -174,6 +179,13 @@ button:disabled {
   justify-items: start;
 }
 
+.post .actions,
 .follow {
+  margin-top: 0.75rem;
+}
+
+.question {
+  display: grid;
+  gap: 0.5rem;
   margin-top: 0.75rem;
 }

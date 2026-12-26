@@ -133,3 +133,25 @@ export function unfollow(viewerId: string, followeeId: string): Promise<void> {
     users.DELETE('/api/v1/users/{followeeId}/follow', { params: { header: as(viewerId), path: { followeeId } } }),
   )
 }
+
+export function editPost(viewerId: string, id: number, content: string): Promise<Post> {
+  return unwrap(
+    posts.PUT('/api/v1/posts/edit', {
+      params: { header: as(viewerId) },
+      body: { id, content, authorId: viewerId },
+    }),
+  )
+}
+
+export function deletePost(viewerId: string, id: number): Promise<void> {
+  return checkOk(
+    posts.PUT('/api/v1/posts/{id}/soft-delete', {
+      params: { header: as(viewerId), path: { id } },
+      // The answer has no body, so there is no JSON to read
+      parseAs: 'text',
+    }),
+  )
+}
+
+/** The longest post or comment the backend accepts. */
+export const MAX_TEXT_LENGTH = 4096
