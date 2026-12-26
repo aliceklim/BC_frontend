@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/skills": {
         parameters: {
             query?: never;
@@ -488,10 +504,58 @@ export interface components {
             error?: string;
             message?: string;
         };
+        UpdateProfileDto: {
+            name: string;
+            surname: string;
+            aboutMe?: string;
+            city: string;
+            /** Format: int32 */
+            experience?: number;
+        };
+        CountryDto: {
+            /** Format: uuid */
+            id?: string;
+            title?: string;
+        };
+        GoalDto: {
+            /** Format: uuid */
+            id?: string;
+            title: string;
+            description?: string;
+            /** Format: int64 */
+            parentId?: number;
+            /** @enum {string} */
+            status?: "ACTIVE" | "COMPLETED";
+            skillIds?: string[];
+            userIds?: string[];
+            skills?: string[];
+        };
         SkillDto: {
             /** Format: uuid */
             id?: string;
             title?: string;
+        };
+        UserDto: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            surname?: string;
+            email?: string;
+            phone?: string;
+            aboutMe?: string;
+            active?: boolean;
+            city?: string;
+            /** Format: int32 */
+            experience?: number;
+            followerIds?: string[];
+            followeeIds?: string[];
+            mentors?: string[];
+            mentees?: string[];
+            country?: components["schemas"]["CountryDto"];
+            goals?: components["schemas"]["GoalDto"][];
+            skills?: components["schemas"]["SkillDto"][];
+            /** @enum {string} */
+            preference?: "EMAIL" | "SMS" | "TELEGRAM";
         };
         RecommendationDto: {
             /** Format: uuid */
@@ -510,19 +574,6 @@ export interface components {
             id?: string;
             /** Format: uuid */
             skillId?: string;
-        };
-        GoalDto: {
-            /** Format: uuid */
-            id?: string;
-            title: string;
-            description?: string;
-            /** Format: int64 */
-            parentId?: number;
-            /** @enum {string} */
-            status?: "ACTIVE" | "COMPLETED";
-            skillIds?: string[];
-            userIds?: string[];
-            skills?: string[];
         };
         EventDto: {
             /** Format: uuid */
@@ -543,11 +594,6 @@ export interface components {
             maxAttendees?: number;
             /** @enum {string} */
             eventStatus: "PLANNED" | "IN_PROGRESS" | "CANCELED" | "COMPLETED";
-        };
-        CountryDto: {
-            /** Format: uuid */
-            id?: string;
-            title?: string;
         };
         CreateUserRequestDto: {
             username: string;
@@ -596,28 +642,6 @@ export interface components {
             /** @enum {string} */
             status?: "PENDING" | "ACCEPTED" | "REJECTED";
         };
-        UserDto: {
-            /** Format: uuid */
-            id?: string;
-            name?: string;
-            surname?: string;
-            email?: string;
-            phone?: string;
-            aboutMe?: string;
-            active?: boolean;
-            city?: string;
-            /** Format: int32 */
-            experience?: number;
-            followerIds?: string[];
-            followeeIds?: string[];
-            mentors?: string[];
-            mentees?: string[];
-            country?: components["schemas"]["CountryDto"];
-            goals?: components["schemas"]["GoalDto"][];
-            skills?: components["schemas"]["SkillDto"][];
-            /** @enum {string} */
-            preference?: "EMAIL" | "SMS" | "TELEGRAM";
-        };
         UserFilterDto: {
             namePattern?: string;
             aboutPattern?: string;
@@ -649,34 +673,34 @@ export interface components {
             totalPages?: number;
             /** Format: int64 */
             totalElements?: number;
+            pageable?: components["schemas"]["PageableObject"];
+            /** Format: int32 */
+            numberOfElements?: number;
+            first?: boolean;
+            last?: boolean;
             /** Format: int32 */
             size?: number;
             content?: components["schemas"]["UserDto"][];
             /** Format: int32 */
             number?: number;
             sort?: components["schemas"]["SortObject"];
-            /** Format: int32 */
-            numberOfElements?: number;
-            pageable?: components["schemas"]["PageableObject"];
-            first?: boolean;
-            last?: boolean;
             empty?: boolean;
         };
         PageableObject: {
-            /** Format: int64 */
-            offset?: number;
-            sort?: components["schemas"]["SortObject"];
+            paged?: boolean;
+            unpaged?: boolean;
             /** Format: int32 */
             pageNumber?: number;
             /** Format: int32 */
             pageSize?: number;
-            paged?: boolean;
-            unpaged?: boolean;
+            /** Format: int64 */
+            offset?: number;
+            sort?: components["schemas"]["SortObject"];
         };
         SortObject: {
-            empty?: boolean;
-            sorted?: boolean;
             unsorted?: boolean;
+            sorted?: boolean;
+            empty?: boolean;
         };
         SkillCandidateDto: {
             skill?: components["schemas"]["SkillDto"];
@@ -688,17 +712,17 @@ export interface components {
             totalPages?: number;
             /** Format: int64 */
             totalElements?: number;
+            pageable?: components["schemas"]["PageableObject"];
+            /** Format: int32 */
+            numberOfElements?: number;
+            first?: boolean;
+            last?: boolean;
             /** Format: int32 */
             size?: number;
             content?: components["schemas"]["RecommendationDto"][];
             /** Format: int32 */
             number?: number;
             sort?: components["schemas"]["SortObject"];
-            /** Format: int32 */
-            numberOfElements?: number;
-            pageable?: components["schemas"]["PageableObject"];
-            first?: boolean;
-            last?: boolean;
             empty?: boolean;
         };
         GoalFilterDto: {
@@ -791,6 +815,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateProfile: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-user-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProfileDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UserDto"];
+                };
             };
             /** @description Bad Request */
             400: {

@@ -155,3 +155,9 @@ export function deletePost(viewerId: string, id: number): Promise<void> {
 
 /** The longest post or comment the backend accepts. */
 export const MAX_TEXT_LENGTH = 4096
+
+export type ProfileUpdate = UserComponents['schemas']['UpdateProfileDto']
+
+export function updateProfile(viewerId: string, profile: ProfileUpdate): Promise<User> {
+  return unwrap(users.PUT('/api/v1/users/me', { params: { header: as(viewerId) }, body: profile }))
+}

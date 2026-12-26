@@ -2,11 +2,12 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 import { getPublishedPosts } from '../api/client'
 import { DraftList } from '../components/DraftList'
-import { FollowButton } from '../components/FollowButton'
 import { PostForm } from '../components/PostForm'
+import { Profile } from '../components/Profile'
 import { ErrorMessage, Loading } from '../components/Status'
 import { formatDate } from '../lib/dates'
-import { fullName, useUser } from '../user/useUser'
+import { plural } from '../lib/plural'
+import { useUser } from '../user/useUser'
 import { useViewer } from '../user/viewer'
 
 export function UserPage() {
@@ -21,15 +22,9 @@ export function UserPage() {
   if (user.error) return <ErrorMessage error={user.error} onRetry={() => void user.refetch()} />
   if (!user.data) return <Loading />
 
-  const place = [user.data.city, user.data.country?.title].filter(Boolean).join(', ')
   return (
     <>
-      <h1>{fullName(user.data)}</h1>
-      <p className="muted">{[user.data.aboutMe, place].filter(Boolean).join(' · ')}</p>
-      <p className="muted">
-        {plural(user.data.followerIds?.length ?? 0, 'follower')} · {user.data.followeeIds?.length ?? 0} following
-      </p>
-      {userId !== viewerId && <FollowButton key={`${viewerId}-${userId}`} user={{ ...user.data, id: userId }} />}
+      <Profile key={`${viewerId}-${userId}`} user={{ ...user.data, id: userId }} />
 
       {userId === viewerId && (
         // The key clears unsent text and old messages when the acting user changes
@@ -57,8 +52,4 @@ export function UserPage() {
       </ul>
     </>
   )
-}
-
-function plural(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? '' : 's'}`
 }

@@ -7,10 +7,18 @@ import { App } from './App'
 
 const ALICE = '00000000-0000-0000-0000-000000000001'
 const BOB = '00000000-0000-0000-0000-000000000002'
-const users: Record<string, object> = {
-  [ALICE]: { id: ALICE, name: 'Alice', surname: 'Klim' },
-  [BOB]: { id: BOB, name: 'Bob', surname: 'Smith' },
+const initialUsers: Record<string, object> = {
+  [ALICE]: { id: ALICE, name: 'Alice', surname: 'Klim', city: 'Rome', experience: 5, email: 'alice@example.com' },
+  [BOB]: {
+    id: BOB,
+    name: 'Bob',
+    surname: 'Smith',
+    email: 'bob@example.com',
+    skills: [{ id: 's1', title: 'Java' }],
+    goals: [{ id: 'g1', title: 'Learn Kafka', status: 'ACTIVE' }],
+  },
 }
+let users: typeof initialUsers
 const post = { id: 7, content: 'Hello world', authorId: ALICE, publishedAt: [2026, 12, 26, 21, 24], commentsId: [] }
 
 let comments: object[]
@@ -31,6 +39,7 @@ beforeEach(() => {
   requests = []
   commentError = null
   followers = { [ALICE]: [], [BOB]: [] }
+  users = { ...initialUsers }
   feed = []
   drafts = []
   published = [post]
@@ -47,6 +56,11 @@ beforeEach(() => {
       const viewer = request.headers.get('x-user-id')!
       followers[id] = request.method === 'PUT' ? [viewer] : []
       return new Response(null, { status: 204 })
+    }
+    if (path === '/users/me') {
+      const id = request.headers.get('x-user-id')!
+      users[id] = { ...users[id], ...body }
+      return json(users[id])
     }
     if (path.startsWith('/users/')) {
       const id = path.slice('/users/'.length)
@@ -321,4 +335,30 @@ it("does not offer to change someone else's post", async () => {
   await screen.findByRole('heading', { name: 'Hello world' })
   expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+})
+
+it('edits your own profile', async () => {
+  const user = userEvent.setup()
+  renderApp(`/users/${ALICE}`)
+  await user.click(await screen.findByRole('button', { name: 'Edit profile' }))
+  const city = screen.getByLabelText('City')
+  await user.clear(city)
+  expect(screen.getByRole('button', { name: 'Save profile' })).toBeDisabled()
+  await user.type(city, 'Milan')
+  await user.type(screen.getByLabelText('About me'), 'Java dev')
+  await user.click(screen.getByRole('button', { name: 'Save profile' }))
+
+  expect(await screen.findByText('Milan')).toBeInTheDocument()
+  expect(screen.getByText('Java dev')).toBeInTheDocument()
+  const sent = requests.find((request) => request.url.pathname.endsWith('/users/me'))!
+  expect(sent.viewer).toBe(ALICE)
+  expect(sent.body).toEqual({ name: 'Alice', surname: 'Klim', aboutMe: 'Java dev', city: 'Milan', experience: 5 })
+})
+
+it("shows someone else's skills and goals, but not their email or an edit button", async () => {
+  renderApp(`/users/${BOB}`)
+  expect(await screen.findByText('Java')).toBeInTheDocument()
+  expect(screen.getByText('Learn Kafka')).toBeInTheDocument()
+  expect(screen.queryByText('bob@example.com')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Edit profile' })).not.toBeInTheDocument()
 })

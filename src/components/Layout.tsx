@@ -17,7 +17,7 @@ export function Layout({ userIds }: { userIds: string[] }) {
             Bootcamp Social
           </Link>
           <Link to="/feed">Feed</Link>
-          <Link to={`/users/${viewerId}`}>My posts</Link>
+          <Link to={`/users/${viewerId}`}>My profile</Link>
         </nav>
         <label>
           Acting as
