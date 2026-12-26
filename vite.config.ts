@@ -10,6 +10,8 @@ export default defineConfig({
   server: {
     proxy: {
       '/api/v1/users': userService,
+      // Covers both /event and /events
+      '/api/v1/event': userService,
       '/api/v1/posts': postService,
       '/api/v1/comments': postService,
       '/api/v1/feed': postService,

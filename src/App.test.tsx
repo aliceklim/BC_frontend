@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -21,6 +21,19 @@ const initialUsers: Record<string, object> = {
 let users: typeof initialUsers
 const post = { id: 7, content: 'Hello world', authorId: ALICE, publishedAt: [2026, 12, 26, 21, 24], commentsId: [] }
 
+const event = {
+  id: 'e1',
+  title: 'Java meetup',
+  startDate: '2099-01-10T18:00:00',
+  endDate: '2099-01-10T20:00:00',
+  userId: ALICE,
+  description: 'Bring a laptop',
+  eventType: 'MEETING',
+  location: 'Rome',
+  maxAttendees: 1,
+  eventStatus: 'PLANNED',
+}
+
 let comments: object[]
 let requests: { method: string; url: URL; viewer: string | null; body: unknown }[]
 let followers: Record<string, string[]>
@@ -29,6 +42,9 @@ let drafts: { id: number; content: string }[]
 let published: object[]
 let publishError: string | null
 let editError: string | null
+let events: { id: string; title: string; maxAttendees: number }[]
+let participants: string[]
+let joinError: string | null
 let commentError: { status: number; message: string } | null
 
 const json = (body: unknown, status = 200) =>
@@ -45,6 +61,9 @@ beforeEach(() => {
   published = [post]
   publishError = null
   editError = null
+  events = [event]
+  participants = []
+  joinError = null
   vi.stubGlobal('fetch', async (request: Request) => {
     const url = new URL(request.url)
     const text = await request.text()
@@ -56,6 +75,25 @@ beforeEach(() => {
       const viewer = request.headers.get('x-user-id')!
       followers[id] = request.method === 'PUT' ? [viewer] : []
       return new Response(null, { status: 204 })
+    }
+    if (path === '/events') {
+      if (request.method === 'GET') return json(events)
+      events = [...events, { ...body, id: 'e2' }]
+      return json(events.at(-1), 201)
+    }
+    if (path.startsWith('/events/users/')) return json(participants.includes(path.split('/')[3]) ? [event] : [])
+    if (path.startsWith('/events/')) {
+      const id = path.split('/')[2]
+      if (request.method === 'GET') return json(events.find((item) => item.id === id))
+      events = events.filter((item) => item.id !== id)
+      return new Response(null, { status: 204 })
+    }
+    if (path.startsWith('/event/')) {
+      const [, , , action, id] = path.split('/')
+      if (action === 'participants') return json(participants.map((userId) => users[userId]))
+      if (joinError) return json({ message: joinError }, 400)
+      participants = action === 'register' ? [...participants, id] : participants.filter((other) => other !== id)
+      return new Response('', { status: 200 })
     }
     if (path === '/users/me') {
       const id = request.headers.get('x-user-id')!
@@ -361,4 +399,92 @@ it("shows someone else's skills and goals, but not their email or an edit button
   expect(screen.getByText('Learn Kafka')).toBeInTheDocument()
   expect(screen.queryByText('bob@example.com')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Edit profile' })).not.toBeInTheDocument()
+})
+
+it('joins an event and cancels the registration', async () => {
+  localStorage.setItem('viewerId', BOB)
+  const user = userEvent.setup()
+  renderApp('/events')
+  await user.click(await screen.findByRole('link', { name: /Java meetup/ }))
+  expect(await screen.findByText('0 of 1')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Delete event' })).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Join event' }))
+  const leave = await screen.findByRole('button', { name: 'Cancel registration' })
+  expect(screen.getByText('1 of 1')).toBeInTheDocument()
+  expect(participants).toEqual([BOB])
+
+  await user.click(screen.getByRole('link', { name: 'Events' }))
+  expect(await screen.findByText(/You’re going/)).toBeInTheDocument()
+  expect(leave).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('link', { name: /Java meetup/ }))
+  await user.click(await screen.findByRole('button', { name: 'Cancel registration' }))
+  expect(await screen.findByRole('button', { name: 'Join event' })).toBeInTheDocument()
+  expect(participants).toEqual([])
+})
+
+it('does not offer to join a full event', async () => {
+  participants = [ALICE]
+  localStorage.setItem('viewerId', BOB)
+  renderApp('/events/e1')
+  expect(await screen.findByText('This event is full.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Join event' })).not.toBeInTheDocument()
+})
+
+it('separates past events and closes registration for them', async () => {
+  events = [{ ...event, startDate: '2020-01-10T18:00:00', endDate: '2020-01-10T20:00:00' } as typeof event]
+  const user = userEvent.setup()
+  renderApp('/events')
+  expect(await screen.findByRole('heading', { name: 'Past events' })).toBeInTheDocument()
+  expect(screen.getByText(/No upcoming events/)).toBeInTheDocument()
+  await user.click(screen.getByRole('link', { name: /Java meetup/ }))
+  expect(await screen.findByText('Nobody yet.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Join event' })).not.toBeInTheDocument()
+})
+
+it('shows why joining was refused', async () => {
+  joinError = 'This event is full'
+  const user = userEvent.setup()
+  renderApp('/events/e1')
+  await user.click(await screen.findByRole('button', { name: 'Join event' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('This event is full')
+})
+
+it('creates an event', async () => {
+  const user = userEvent.setup()
+  renderApp('/events/new')
+  await user.type(await screen.findByLabelText('Title'), 'Kafka talk')
+  await user.selectOptions(screen.getByLabelText('Type'), 'Presentation')
+  await user.type(screen.getByLabelText('Location'), 'Online')
+  fireEvent.change(screen.getByLabelText('Starts'), { target: { value: '2099-02-01T18:00' } })
+  fireEvent.change(screen.getByLabelText('Ends'), { target: { value: '2099-02-01T17:00' } })
+  expect(screen.getByRole('alert')).toHaveTextContent('The event must end after it starts.')
+  expect(screen.getByRole('button', { name: 'Create event' })).toBeDisabled()
+
+  fireEvent.change(screen.getByLabelText('Ends'), { target: { value: '2099-02-01T19:00' } })
+  await user.click(screen.getByRole('button', { name: 'Create event' }))
+
+  expect(await screen.findByRole('heading', { name: 'Kafka talk' })).toBeInTheDocument()
+  expect(requests.find((request) => request.method === 'POST')!.body).toEqual({
+    title: 'Kafka talk',
+    eventType: 'PRESENTATION',
+    startDate: '2099-02-01T18:00',
+    endDate: '2099-02-01T19:00',
+    location: 'Online',
+    maxAttendees: 10,
+    description: '',
+    userId: ALICE,
+    eventStatus: 'PLANNED',
+  })
+})
+
+it('asks before deleting your event', async () => {
+  const user = userEvent.setup()
+  renderApp('/events/e1')
+  await user.click(await screen.findByRole('button', { name: 'Delete event' }))
+  expect(events).toHaveLength(1)
+  await user.click(screen.getByRole('button', { name: 'Yes, delete' }))
+  expect(await screen.findByText(/No upcoming events/)).toBeInTheDocument()
+  expect(events).toEqual([])
 })

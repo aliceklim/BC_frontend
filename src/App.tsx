@@ -1,6 +1,9 @@
 import { Route, Routes } from 'react-router'
 import { Layout } from './components/Layout'
+import { EventPage } from './pages/EventPage'
+import { EventsPage } from './pages/EventsPage'
 import { FeedPage } from './pages/FeedPage'
+import { NewEventPage } from './pages/NewEventPage'
 import { PeoplePage } from './pages/PeoplePage'
 import { PostPage } from './pages/PostPage'
 import { UserPage } from './pages/UserPage'
@@ -23,6 +26,9 @@ export function App({ userIds }: { userIds: string[] }) {
         <Route element={<Layout userIds={userIds} />}>
           <Route index element={<PeoplePage userIds={userIds} />} />
           <Route path="feed" element={<FeedPage />} />
+          <Route path="events" element={<EventsPage />} />
+          <Route path="events/new" element={<NewEventPage />} />
+          <Route path="events/:eventId" element={<EventPage />} />
           <Route path="users/:userId" element={<UserPage />} />
           <Route path="posts/:postId" element={<PostPage />} />
           <Route path="*" element={<h1>Page not found</h1>} />

@@ -228,16 +228,39 @@ button:disabled {
   background: var(--surface);
 }
 
-.profile-form,
+.fields-form,
 .field {
   display: grid;
   gap: 0.25rem;
 }
 
-.profile-form {
+.fields-form {
   gap: 1rem;
 }
 
-.field input {
+.field input,
+.field select {
   width: 100%;
+}
+
+.field select {
+  margin-left: 0;
+}
+
+.title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+
+.event-actions {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+
+.button-link {
+  padding: 0.5rem 0.75rem;
 }

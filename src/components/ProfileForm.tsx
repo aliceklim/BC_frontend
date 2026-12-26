@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { updateProfile, type User } from '../api/client'
 import { useViewer } from '../user/viewer'
+import { Field } from './Field'
 import { ErrorMessage } from './Status'
 
 /** The backend accepts experience from 0 to 5. */
@@ -41,7 +42,7 @@ export function ProfileForm({ user, onClose }: { user: User; onClose: () => void
 
   return (
     <form
-      className="profile-form"
+      className="fields-form"
       onSubmit={(event) => {
         event.preventDefault()
         if (isComplete && !isPending) mutate()
@@ -73,14 +74,5 @@ export function ProfileForm({ user, onClose }: { user: User; onClose: () => void
         </button>
       </div>
     </form>
-  )
-}
-
-function Field({ label, id, children }: { label: string; id: string; children: ReactNode }) {
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      {children}
-    </div>
   )
 }

@@ -161,3 +161,68 @@ export type ProfileUpdate = UserComponents['schemas']['UpdateProfileDto']
 export function updateProfile(viewerId: string, profile: ProfileUpdate): Promise<User> {
   return unwrap(users.PUT('/api/v1/users/me', { params: { header: as(viewerId) }, body: profile }))
 }
+
+export type AppEvent = UserComponents['schemas']['EventDto']
+export type NewEvent = Omit<AppEvent, 'id' | 'userId' | 'eventStatus' | 'relatedSkills'>
+
+// The API description leaves out the user header for events, so these calls pass it as a plain header
+
+export function getEvents(viewerId: string): Promise<AppEvent[]> {
+  return unwrap(
+    users.GET('/api/v1/events', {
+      headers: as(viewerId), params: { query: { filter: {} } },
+      // Spring expects each filter as its own parameter, and we don't filter yet
+      querySerializer: () => '',
+    }),
+  )
+}
+
+export function getJoinedEvents(viewerId: string): Promise<AppEvent[]> {
+  return unwrap(
+    users.GET('/api/v1/events/users/{userId}/participated', {
+      headers: as(viewerId), params: { path: { userId: viewerId } },
+    }),
+  )
+}
+
+export function getEvent(viewerId: string, id: string): Promise<AppEvent> {
+  return unwrap(users.GET('/api/v1/events/{id}', { headers: as(viewerId), params: { path: { id } } }))
+}
+
+export function getParticipants(viewerId: string, eventId: string): Promise<User[]> {
+  return unwrap(
+    users.GET('/api/v1/event/{eventId}/participants', { headers: as(viewerId), params: { path: { eventId } } }),
+  )
+}
+
+export function createEvent(viewerId: string, event: NewEvent): Promise<AppEvent> {
+  return unwrap(
+    users.POST('/api/v1/events', {
+      headers: as(viewerId),
+      body: { ...event, userId: viewerId, eventStatus: 'PLANNED' },
+    }),
+  )
+}
+
+export function deleteEvent(viewerId: string, id: string): Promise<void> {
+  return checkOk(users.DELETE('/api/v1/events/{id}', { headers: as(viewerId), params: { path: { id } } }))
+}
+
+export function joinEvent(viewerId: string, eventId: string): Promise<void> {
+  return checkOk(
+    users.POST('/api/v1/event/{eventId}/register/{userId}', {
+      headers: as(viewerId), params: { path: { eventId, userId: viewerId } },
+      // The answer has no body, so there is no JSON to read
+      parseAs: 'text',
+    }),
+  )
+}
+
+export function leaveEvent(viewerId: string, eventId: string): Promise<void> {
+  return checkOk(
+    users.POST('/api/v1/event/{eventId}/unregister/{userId}', {
+      headers: as(viewerId), params: { path: { eventId, userId: viewerId } },
+      parseAs: 'text',
+    }),
+  )
+}
