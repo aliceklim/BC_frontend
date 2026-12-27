@@ -207,6 +207,15 @@ beforeEach(() => {
     }
     if (path === '/posts/7') return json(published.find((item) => (item as typeof post).id === 7))
     if (path === '/comments/7') return json({ content: comments })
+    if (path === '/comments/edit') {
+      if (commentError) return json({ message: commentError.message }, commentError.status)
+      comments = comments.map((item) => ((item as { id: number }).id === body.id ? { ...item, content: body.content } : item))
+      return json(body)
+    }
+    if (request.method === 'DELETE' && /^\/comments\/\d+$/.test(path)) {
+      comments = comments.filter((item) => (item as { id: number }).id !== Number(path.split('/')[2]))
+      return new Response('', { status: 200 })
+    }
     if (path === '/comments/new') {
       if (commentError) return json({ message: commentError.message }, commentError.status)
       const created = { ...body, id: comments.length + 1, createdAt: [2026, 12, 26, 21, 30] }
@@ -740,4 +749,59 @@ it('shows why a like was refused', async () => {
 
   expect(await screen.findByRole('alert')).toHaveTextContent("This post doesn't exist")
   expect(button).toHaveAttribute('aria-pressed', 'false')
+})
+
+const twoComments = () => [
+  { id: 1, content: 'From Bob', authorId: BOB, createdAt: [2026, 12, 26, 21, 30] },
+  { id: 2, content: 'From Alice', authorId: ALICE, createdAt: [2026, 12, 26, 21, 31] },
+]
+
+it('edits only your own comment', async () => {
+  comments = twoComments()
+  const user = userEvent.setup()
+  renderApp('/posts/7')
+  await user.click(await screen.findByRole('button', { name: 'Edit comment: From Alice' }))
+  expect(screen.queryByRole('button', { name: 'Edit comment: From Bob' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Delete comment: From Bob' })).not.toBeInTheDocument()
+
+  const box = screen.getByLabelText('Edit comment')
+  await user.clear(box)
+  await user.type(box, 'Better comment')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+
+  expect(await screen.findByText('Better comment')).toBeInTheDocument()
+  expect(screen.queryByLabelText('Edit comment')).not.toBeInTheDocument()
+  expect(requests.find((request) => request.url.pathname.endsWith('/comments/edit'))!.body).toEqual({
+    id: 2,
+    postId: 7,
+    content: 'Better comment',
+    authorId: ALICE,
+  })
+})
+
+it('keeps the changed comment when the edit is refused', async () => {
+  comments = twoComments()
+  commentError = { status: 403, message: 'Only author can perform this action' }
+  const user = userEvent.setup()
+  renderApp('/posts/7')
+  await user.click(await screen.findByRole('button', { name: 'Edit comment: From Alice' }))
+  await user.type(screen.getByLabelText('Edit comment'), '!')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Only author can perform this action')
+  expect(screen.getByLabelText('Edit comment')).toHaveValue('From Alice!')
+})
+
+it('asks before deleting a comment', async () => {
+  comments = twoComments()
+  const user = userEvent.setup()
+  renderApp('/posts/7')
+  await user.click(await screen.findByRole('button', { name: 'Delete comment: From Alice' }))
+  await user.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(comments).toHaveLength(2)
+
+  await user.click(screen.getByRole('button', { name: 'Delete comment: From Alice' }))
+  await user.click(screen.getByRole('button', { name: 'Yes, delete' }))
+  await waitFor(() => expect(screen.queryByText('From Alice')).not.toBeInTheDocument())
+  expect(screen.getByText('From Bob')).toBeInTheDocument()
 })

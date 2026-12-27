@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { getComments, getPost } from '../api/client'
+import { getComments, getPost, type Comment } from '../api/client'
 import { CommentForm } from '../components/CommentForm'
 import { LikeButton } from '../components/LikeButton'
+import { OwnCommentActions } from '../components/OwnCommentActions'
 import { OwnPostActions } from '../components/OwnPostActions'
 import { ErrorMessage, Loading } from '../components/Status'
 import { UserName } from '../components/UserName'
@@ -26,6 +28,15 @@ export function PostPage() {
 
   if (post.error) return <ErrorMessage error={post.error} onRetry={() => void post.refetch()} />
   if (!post.data) return <Loading />
+
+  const withOwnActions = ({ id, content, authorId }: Comment, children: ReactNode) =>
+    id !== undefined && authorId === viewerId ? (
+      <OwnCommentActions postId={postId} comment={{ id, content }}>
+        {children}
+      </OwnCommentActions>
+    ) : (
+      children
+    )
 
   const content = <h1 className="content">{post.data.content}</h1>
   return (
@@ -59,8 +70,13 @@ export function PostPage() {
             <span className="muted">
               <UserName userId={comment.authorId} /> · {formatDate(comment.createdAt)}
             </span>
-            <p className="content">{comment.content}</p>
-            <LikeButton kind="comments" text={comment.content} likes={commentLikes.likesOf(comment.id)} />
+            {withOwnActions(
+              comment,
+              <>
+                <p className="content">{comment.content}</p>
+                <LikeButton kind="comments" text={comment.content} likes={commentLikes.likesOf(comment.id)} />
+              </>,
+            )}
           </li>
         ))}
       </ul>

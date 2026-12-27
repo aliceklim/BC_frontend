@@ -131,6 +131,20 @@ export function addComment(viewerId: string, postId: number, content: string): P
   )
 }
 
+export function editComment(viewerId: string, postId: number, id: number, content: string): Promise<Comment> {
+  return unwrap(posts.PUT('/api/v1/comments/edit', { body: { id, postId, content, authorId: viewerId } }))
+}
+
+export function deleteComment(id: number): Promise<void> {
+  return checkOk(
+    posts.DELETE('/api/v1/comments/{commentId}', {
+      params: { path: { commentId: id } },
+      // The answer has no body, so there is no JSON to read
+      parseAs: 'text',
+    }),
+  )
+}
+
 export async function getLikes(kind: LikeKind, ids: number[]): Promise<Likes[]> {
   const calls: Promise<Likes[]>[] = []
   for (let start = 0; start < ids.length; start += LIKES_LIMIT) {

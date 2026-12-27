@@ -181,6 +181,7 @@ button:disabled {
 }
 
 .post .actions,
+.comment .actions,
 .follow {
   margin-top: 0.75rem;
 }
