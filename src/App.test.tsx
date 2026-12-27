@@ -45,6 +45,9 @@ let requests: { method: string; url: URL; csrf: string | null; body: unknown }[]
 /** Who is logged in at the gateway. */
 let session: { id: string; email: string; firstName: string; lastName: string } | null
 let followers: Record<string, string[]>
+type Recommendation = { id: string; authorId: string; content: string; confirmedSkillIds: string[]; createdAt: string }
+/** By the ID of the person they are about. */
+let recommendations: Record<string, Recommendation[]>
 /** Who likes what, by "posts/7" or "comments/1", the latest first. */
 let likes: Record<string, string[]>
 let likeError: string | null
@@ -69,6 +72,7 @@ beforeEach(() => {
   followers = { [ALICE]: [], [BOB]: [] }
   users = { ...initialUsers }
   likes = {}
+  recommendations = {}
   likeError = null
   feed = []
   drafts = []
@@ -151,6 +155,29 @@ beforeEach(() => {
       const page = Number(url.searchParams.get('page'))
       const all = Object.values(users)
       return json({ content: all.slice(page * peoplePageSize, (page + 1) * peoplePageSize), last: (page + 1) * peoplePageSize >= all.length })
+    }
+    if (path.includes('/recommendations')) {
+      const [, , id, , action] = path.split('/')
+      const list = recommendations[id] ?? []
+      if (request.method === 'PUT') {
+        const old = list.find((item) => item.authorId === viewer)
+        const saved = { id: 'r9', createdAt: '2026-12-27T10:00:00', ...old, ...body, authorId: viewer }
+        recommendations[id] = [saved, ...list.filter((item) => item !== old)]
+        return json(saved)
+      }
+      if (request.method === 'DELETE') {
+        recommendations[id] = list.filter((item) => item.id !== action)
+        return new Response(null, { status: 204 })
+      }
+      if (action !== 'summary') return json({ content: list, last: true })
+      const skillIds = list.flatMap((item) => item.confirmedSkillIds)
+      return json({
+        writtenByMe: list.some((item) => item.authorId === viewer),
+        confirmedSkills: [...new Set(skillIds)].map((skillId) => ({
+          skillId,
+          count: skillIds.filter((other) => other === skillId).length,
+        })),
+      })
     }
     if (path.startsWith('/users/')) {
       const id = path.slice('/users/'.length)
@@ -804,4 +831,66 @@ it('asks before deleting a comment', async () => {
   await user.click(screen.getByRole('button', { name: 'Yes, delete' }))
   await waitFor(() => expect(screen.queryByText('From Alice')).not.toBeInTheDocument())
   expect(screen.getByText('From Bob')).toBeInTheDocument()
+})
+
+it('writes, changes and deletes a recommendation', async () => {
+  const user = userEvent.setup()
+  renderApp(`/users/${BOB}`)
+  expect(await screen.findByText('No recommendations yet.')).toBeInTheDocument()
+  await user.click(await screen.findByRole('button', { name: 'Write a recommendation' }))
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await user.type(screen.getByLabelText('Your recommendation'), ' Great teammate ')
+  await user.click(screen.getByRole('checkbox', { name: 'Java' }))
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+
+  expect(await screen.findByText('Great teammate')).toBeInTheDocument()
+  expect(screen.getByText('Confirmed skills: Java')).toBeInTheDocument()
+  expect(await screen.findByTitle('Confirmed by 1 person')).toHaveTextContent('1')
+  expect(requests.find((request) => request.method === 'PUT')!.body).toEqual({
+    content: 'Great teammate',
+    confirmedSkillIds: ['s1'],
+  })
+  // Only one recommendation per person
+  expect(screen.queryByRole('button', { name: 'Write a recommendation' })).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Edit your recommendation' }))
+  expect(screen.getByRole('checkbox', { name: 'Java' })).toBeChecked()
+  await user.type(screen.getByLabelText('Your recommendation'), '!')
+  await user.click(screen.getByRole('checkbox', { name: 'Java' }))
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByText('Great teammate!')).toBeInTheDocument()
+  expect(screen.queryByText('Confirmed skills: Java')).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Delete recommendation: Great teammate!' }))
+  await user.click(screen.getByRole('button', { name: 'Yes, delete' }))
+  expect(await screen.findByText('No recommendations yet.')).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Write a recommendation' })).toBeInTheDocument()
+})
+
+const fromAlice = () => ({
+  id: 'r1',
+  authorId: ALICE,
+  content: 'Knows Java well',
+  confirmedSkillIds: ['s1'],
+  createdAt: '2026-12-27T10:00:00',
+})
+
+it('lets you delete, but not change, what others wrote about you', async () => {
+  recommendations = { [BOB]: [fromAlice()] }
+  const user = userEvent.setup()
+  renderApp(`/users/${BOB}`, BOB)
+  await user.click(await screen.findByRole('button', { name: 'Delete recommendation: Knows Java well' }))
+  expect(screen.queryByRole('button', { name: 'Edit your recommendation' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Write a recommendation' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Yes, delete' }))
+  expect(await screen.findByText('No recommendations yet.')).toBeInTheDocument()
+})
+
+it("does not offer to change recommendations between other people", async () => {
+  users[NINA] = { id: NINA, name: 'Nina', surname: 'New' }
+  recommendations = { [BOB]: [fromAlice()] }
+  renderApp(`/users/${BOB}`, NINA)
+  expect(await screen.findByText('Knows Java well')).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Write a recommendation' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^(Edit your|Delete) recommendation/ })).not.toBeInTheDocument()
 })

@@ -334,3 +334,36 @@ export function deleteGoal(goalId: string): Promise<void> {
     }),
   )
 }
+
+export type Recommendation = UserComponents['schemas']['RecommendationDto']
+export type RecommendationsPage = UserComponents['schemas']['PageRecommendationDto']
+export type RecommendationSummary = UserComponents['schemas']['RecommendationSummaryDto']
+
+/** The recommendations a user received, newest first. */
+export function getRecommendations(userId: string, page: number): Promise<RecommendationsPage> {
+  return unwrap(
+    users.GET('/api/v1/users/{userId}/recommendations', { params: { path: { userId }, query: { page } } }),
+  )
+}
+
+export function getRecommendationSummary(userId: string): Promise<RecommendationSummary> {
+  return unwrap(users.GET('/api/v1/users/{userId}/recommendations/summary', { params: { path: { userId } } }))
+}
+
+/** Writes the logged-in user's recommendation for this person, or changes the one they already wrote. */
+export function saveRecommendation(userId: string, content: string, confirmedSkillIds: string[]): Promise<Recommendation> {
+  return unwrap(
+    users.PUT('/api/v1/users/{userId}/recommendations/mine', {
+      params: { path: { userId } },
+      body: { content, confirmedSkillIds },
+    }),
+  )
+}
+
+export function deleteRecommendation(userId: string, recommendationId: string): Promise<void> {
+  return checkOk(
+    users.DELETE('/api/v1/users/{userId}/recommendations/{recommendationId}', {
+      params: { path: { userId, recommendationId } },
+    }),
+  )
+}

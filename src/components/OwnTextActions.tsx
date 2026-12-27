@@ -85,7 +85,13 @@ function EditForm({ kind, id, text: oldText, onSave, onClose }: EditFormProps) {
   )
 }
 
-function DeleteQuestion({ kind, onDelete, onClose }: Pick<Props, 'kind' | 'onDelete'> & { onClose: () => void }) {
+type DeleteQuestionProps = {
+  kind: Props['kind'] | 'recommendation'
+  onDelete: () => Promise<unknown>
+  onClose: () => void
+}
+
+export function DeleteQuestion({ kind, onDelete, onClose }: DeleteQuestionProps) {
   const { mutate, isPending, error } = useMutation({ mutationFn: onDelete })
 
   return (

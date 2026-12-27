@@ -7,6 +7,7 @@ import { useViewer } from '../user/viewer'
 import { FollowButton } from './FollowButton'
 import { Goals } from './Goals'
 import { ProfileForm } from './ProfileForm'
+import { Recommendations } from './Recommendations'
 import { Skills } from './Skills'
 
 export function Profile({ user }: { user: User & { id: string } }) {
@@ -39,6 +40,7 @@ export function Profile({ user }: { user: User & { id: string } }) {
 
       <Skills user={user} isOwn={isOwn} />
       <Goals user={user} isOwn={isOwn} />
+      <Recommendations user={user} isOwn={isOwn} />
     </section>
   )
 }

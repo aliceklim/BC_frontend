@@ -1,14 +1,19 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { addSkill, removeSkill, type User } from '../api/client'
+import { plural } from '../lib/plural'
+import { useRecommendationSummary } from '../user/useRecommendationSummary'
 import { useViewer } from '../user/viewer'
 import { Field } from './Field'
 import { ErrorMessage } from './Status'
 
-export function Skills({ user, isOwn }: { user: User; isOwn: boolean }) {
+export function Skills({ user, isOwn }: { user: User & { id: string }; isOwn: boolean }) {
   const { viewerId } = useViewer()
   const queryClient = useQueryClient()
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['user', viewerId] })
+  const { data: summary } = useRecommendationSummary(user.id)
+  const confirmations = (skillId?: string) =>
+    summary?.confirmedSkills?.find((skill) => skill.skillId === skillId)?.count ?? 0
   const [title, setTitle] = useState('')
   const add = useMutation({
     mutationFn: () => addSkill(title.trim()),
@@ -29,6 +34,12 @@ export function Skills({ user, isOwn }: { user: User; isOwn: boolean }) {
         {skills.map(({ id, title: name }) => (
           <li key={id}>
             {name}
+            {confirmations(id) > 0 && (
+              <span className="muted" title={`Confirmed by ${plural(confirmations(id), 'person', 'people')}`}>
+                {' '}
+                · {confirmations(id)}
+              </span>
+            )}
             {isOwn && id && (
               <button
                 type="button"
