@@ -536,8 +536,6 @@ export interface components {
             username?: string;
             name?: string;
             surname?: string;
-            email?: string;
-            phone?: string;
             city?: string;
             followerIds?: string[];
             followeeIds?: string[];
