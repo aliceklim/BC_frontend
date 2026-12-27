@@ -45,6 +45,9 @@ let requests: { method: string; url: URL; csrf: string | null; body: unknown }[]
 /** Who is logged in at the gateway. */
 let session: { id: string; email: string; firstName: string; lastName: string } | null
 let followers: Record<string, string[]>
+/** Who likes what, by "posts/7" or "comments/1", the latest first. */
+let likes: Record<string, string[]>
+let likeError: string | null
 let feed: { id: number; content: string; authorId: string; publishedAt: string }[]
 let drafts: { id: number; content: string }[]
 let published: object[]
@@ -65,6 +68,8 @@ beforeEach(() => {
   commentError = null
   followers = { [ALICE]: [], [BOB]: [] }
   users = { ...initialUsers }
+  likes = {}
+  likeError = null
   feed = []
   drafts = []
   published = [post]
@@ -167,6 +172,20 @@ beforeEach(() => {
       drafts = drafts.filter((item) => item.id !== id)
       published = [draft, ...published]
       return json(draft)
+    }
+    const likesDto = (kind: string, id: number) => {
+      const all = likes[`${kind}/${id}`] ?? []
+      return { id, count: all.length, likedByMe: all.includes(viewer), latestUserIds: all.slice(0, 5) }
+    }
+    if (path.endsWith('/likes')) {
+      return json(url.searchParams.getAll('ids').map((id) => likesDto(path.split('/')[1], Number(id))))
+    }
+    if (path.endsWith('/like')) {
+      if (likeError) return json({ message: likeError }, 404)
+      const [, kind, id] = path.split('/')
+      const others = (likes[`${kind}/${id}`] ?? []).filter((userId) => userId !== viewer)
+      likes[`${kind}/${id}`] = request.method === 'PUT' ? [viewer, ...others] : others
+      return json(likesDto(kind, Number(id)))
     }
     if (path === '/feed') {
       const after = url.searchParams.get('postId')
@@ -655,4 +674,70 @@ it("does not offer to change someone else's skills and goals", async () => {
   expect(screen.queryByRole('button', { name: /Remove|Mark as completed|Delete/ })).not.toBeInTheDocument()
   expect(screen.queryByLabelText('Add a skill')).not.toBeInTheDocument()
   expect(screen.queryByLabelText(/New goal/)).not.toBeInTheDocument()
+})
+
+it('likes a post and takes the like back', async () => {
+  likes = { 'posts/7': [BOB] }
+  const user = userEvent.setup()
+  renderApp('/posts/7')
+  const button = await screen.findByRole('button', { name: 'Like post: Hello world' })
+  expect(button).toHaveAttribute('aria-pressed', 'false')
+  expect(button).toHaveTextContent('1')
+  expect(await screen.findByRole('link', { name: 'Bob Smith' })).toBeInTheDocument()
+
+  await user.click(button)
+  await waitFor(() => expect(button).toHaveAttribute('aria-pressed', 'true'))
+  expect(button.parentElement).toHaveTextContent('2Liked by you and Bob Smith')
+
+  await user.click(button)
+  await waitFor(() => expect(button).toHaveAttribute('aria-pressed', 'false'))
+  expect(button.parentElement).toHaveTextContent('1Liked by Bob Smith')
+})
+
+it('shows the 5 latest people and the number of others', async () => {
+  const people = Array.from({ length: 7 }, (_, index) => `person-${index + 1}`)
+  people.forEach((id, index) => (users[id] = { id, name: 'Person', surname: String(index + 1) }))
+  likes = { 'posts/7': people }
+  renderApp('/posts/7')
+
+  expect(await screen.findByText(/and 2 others/)).toHaveTextContent(/^Liked by .* and 2 others$/)
+  await waitFor(() => {
+    const names = screen.getAllByRole('link', { name: /^Person/ }).map((link) => link.textContent)
+    expect(names).toEqual(['Person 1', 'Person 2', 'Person 3', 'Person 4', 'Person 5'])
+  })
+})
+
+it('likes a comment', async () => {
+  comments = [
+    { id: 1, content: 'First', authorId: BOB, createdAt: [2026, 12, 26, 21, 30] },
+    { id: 2, content: 'Second', authorId: BOB, createdAt: [2026, 12, 26, 21, 31] },
+  ]
+  const user = userEvent.setup()
+  renderApp('/posts/7')
+  await user.click(await screen.findByRole('button', { name: 'Like comment: Second' }))
+
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Like comment: Second' })).toHaveTextContent('1'))
+  expect(screen.getByRole('button', { name: 'Like comment: First' })).toHaveTextContent('0')
+  expect(likes).toEqual({ 'comments/2': [ALICE] })
+})
+
+it('likes posts in the feed, loaded with one request', async () => {
+  feed = feedPosts(3)
+  const user = userEvent.setup()
+  renderApp('/feed', BOB)
+  await user.click(await screen.findByRole('button', { name: 'Like post: Feed post 2.' }))
+
+  expect(await screen.findByText('Liked by you')).toBeInTheDocument()
+  expect(requests.filter((request) => request.url.pathname.endsWith('/likes'))).toHaveLength(1)
+})
+
+it('shows why a like was refused', async () => {
+  likeError = "This post doesn't exist"
+  const user = userEvent.setup()
+  renderApp('/posts/7')
+  const button = await screen.findByRole('button', { name: 'Like post: Hello world' })
+  await user.click(button)
+
+  expect(await screen.findByRole('alert')).toHaveTextContent("This post doesn't exist")
+  expect(button).toHaveAttribute('aria-pressed', 'false')
 })

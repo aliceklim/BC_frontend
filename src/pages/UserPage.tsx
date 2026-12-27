@@ -44,7 +44,8 @@ export function UserPage() {
             <Link className="card" to={`/posts/${post.id}`}>
               <p className="content">{post.content}</p>
               <span className="muted">
-                {formatDate(post.publishedAt)} · {plural(post.commentsId?.length ?? 0, 'comment')}
+                {formatDate(post.publishedAt)} · {plural(post.likesId?.length ?? 0, 'like')} ·{' '}
+                {plural(post.commentsId?.length ?? 0, 'comment')}
               </span>
             </Link>
           </li>

@@ -2,10 +2,12 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router'
 import { getComments, getPost } from '../api/client'
 import { CommentForm } from '../components/CommentForm'
+import { LikeButton } from '../components/LikeButton'
 import { OwnPostActions } from '../components/OwnPostActions'
 import { ErrorMessage, Loading } from '../components/Status'
 import { UserName } from '../components/UserName'
 import { compareDates, formatDate } from '../lib/dates'
+import { useLikes } from '../user/useLikes'
 import { useViewer } from '../user/viewer'
 
 export function PostPage() {
@@ -18,6 +20,9 @@ export function PostPage() {
     queryFn: () => getComments(postId),
     select: (list) => list.toSorted((a, b) => compareDates(a.createdAt, b.createdAt)),
   })
+  const postLikes = useLikes('posts', [postId])
+  const commentLikes = useLikes('comments', comments.data?.flatMap((comment) => comment.id ?? []) ?? [])
+  const likes = postLikes.error ? postLikes : commentLikes
 
   if (post.error) return <ErrorMessage error={post.error} onRetry={() => void post.refetch()} />
   if (!post.data) return <Loading />
@@ -40,7 +45,9 @@ export function PostPage() {
         ) : (
           content
         )}
+        <LikeButton key={postId} kind="posts" text={post.data.content} likes={postLikes.likesOf(postId)} />
       </article>
+      {likes.error && <ErrorMessage error={likes.error} onRetry={() => void likes.refetch()} />}
 
       <h2>Comments</h2>
       {comments.error && <ErrorMessage error={comments.error} onRetry={() => void comments.refetch()} />}
@@ -53,6 +60,7 @@ export function PostPage() {
               <UserName userId={comment.authorId} /> · {formatDate(comment.createdAt)}
             </span>
             <p className="content">{comment.content}</p>
+            <LikeButton kind="comments" text={comment.content} likes={commentLikes.likesOf(comment.id)} />
           </li>
         ))}
       </ul>

@@ -290,3 +290,21 @@ button.remove {
   justify-content: center;
   margin-top: 1.5rem;
 }
+
+.likes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.5rem;
+}
+
+button.like {
+  padding: 0.125rem 0.75rem;
+  border-color: var(--border);
+  border-radius: 1rem;
+}
+
+button.like[aria-pressed='true'] {
+  border-color: var(--accent);
+}

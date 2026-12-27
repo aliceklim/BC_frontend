@@ -6,6 +6,8 @@ export type User = UserComponents['schemas']['UserDto']
 export type Post = PostComponents['schemas']['PostDto']
 export type FeedPost = PostComponents['schemas']['RedisPostDto']
 export type Comment = PostComponents['schemas']['CommentDto']
+export type Likes = PostComponents['schemas']['LikesDto']
+export type LikeKind = 'posts' | 'comments'
 
 export class ApiError extends Error {
   readonly status: number
@@ -33,6 +35,8 @@ const users = createClient<UserPaths>(options)
 const posts = createClient<PostPaths>(options)
 
 const COMMENTS_LIMIT = 100
+/** The backend sends the likes of this many posts or comments per call. */
+const LIKES_LIMIT = 100
 
 type Result<T> = { data?: T; error?: unknown; response: Response }
 
@@ -124,6 +128,31 @@ export function addComment(viewerId: string, postId: number, content: string): P
     posts.POST('/api/v1/comments/new', {
        body: { postId, content, authorId: viewerId },
     }),
+  )
+}
+
+export async function getLikes(kind: LikeKind, ids: number[]): Promise<Likes[]> {
+  const calls: Promise<Likes[]>[] = []
+  for (let start = 0; start < ids.length; start += LIKES_LIMIT) {
+    const params = { query: { ids: ids.slice(start, start + LIKES_LIMIT) } }
+    calls.push(
+      unwrap(
+        kind === 'posts' ? posts.GET('/api/v1/posts/likes', { params }) : posts.GET('/api/v1/comments/likes', { params }),
+      ),
+    )
+  }
+  return (await Promise.all(calls)).flat()
+}
+
+/** Adds or removes the like of the logged-in user and returns the new likes. */
+export function setLiked(kind: LikeKind, id: number, liked: boolean): Promise<Likes> {
+  if (kind === 'posts') {
+    const path = { params: { path: { postId: id } } }
+    return unwrap(liked ? posts.PUT('/api/v1/posts/{postId}/like', path) : posts.DELETE('/api/v1/posts/{postId}/like', path))
+  }
+  const path = { params: { path: { commentId: id } } }
+  return unwrap(
+    liked ? posts.PUT('/api/v1/comments/{commentId}/like', path) : posts.DELETE('/api/v1/comments/{commentId}/like', path),
   )
 }
 

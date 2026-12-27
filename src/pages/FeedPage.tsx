@@ -1,9 +1,11 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { FEED_PAGE_SIZE, getFeed, type FeedPost } from '../api/client'
+import { LikeButton } from '../components/LikeButton'
 import { ErrorMessage, Loading } from '../components/Status'
 import { UserName } from '../components/UserName'
 import { formatDate } from '../lib/dates'
+import { useLikes } from '../user/useLikes'
 import { useViewer } from '../user/viewer'
 
 export function FeedPage() {
@@ -15,6 +17,7 @@ export function FeedPage() {
     getNextPageParam: (lastPage) => (lastPage.length < FEED_PAGE_SIZE ? undefined : lastPage.at(-1)?.id),
   })
   const posts = withoutRepeats(feed.data?.pages.flat() ?? [])
+  const likes = useLikes('posts', posts.flatMap((post) => post.id ?? []))
 
   return (
     <>
@@ -31,12 +34,14 @@ export function FeedPage() {
               {post.authorId && <UserName userId={post.authorId} />} · {formatDate(post.publishedAt)}
             </span>
             <p className="content">{post.content}</p>
+            <LikeButton kind="posts" text={post.content} likes={likes.likesOf(post.id)} />
             <Link to={`/posts/${post.id}`} aria-label={`Open post: ${post.content}`}>
               Open post
             </Link>
           </li>
         ))}
       </ul>
+      {likes.error && <ErrorMessage error={likes.error} onRetry={() => void likes.refetch()} />}
       {feed.error && (
         <ErrorMessage
           error={feed.error}
