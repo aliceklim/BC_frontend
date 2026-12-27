@@ -82,8 +82,12 @@ export async function logOut(): Promise<string> {
 
 export type PeoplePage = UserComponents['schemas']['PageUserDto']
 
-export function getPeople(page: number): Promise<PeoplePage> {
-  return unwrap(users.GET('/api/v1/users', { params: { query: { page } } }))
+/** The longest search the backend accepts. */
+export const MAX_SEARCH_LENGTH = 100
+
+/** Everyone, or only the people whose name, city, country or skills contain every word of the search. */
+export function getPeople(search: string, page: number): Promise<PeoplePage> {
+  return unwrap(users.GET('/api/v1/users', { params: { query: { search: search || undefined, page } } }))
 }
 
 export type Country = UserComponents['schemas']['CountryDto']

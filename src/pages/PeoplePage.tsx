@@ -1,13 +1,19 @@
-import { useInfiniteQuery } from '@tanstack/react-query'
-import { Link } from 'react-router'
-import { getPeople } from '../api/client'
+import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
+import { Link, useSearchParams } from 'react-router'
+import { getPeople, MAX_SEARCH_LENGTH } from '../api/client'
 import { ErrorMessage, Loading } from '../components/Status'
+import { useDebounced } from '../lib/useDebounced'
 import { fullName } from '../user/useUser'
 
 export function PeoplePage() {
+  // Kept in the address, so that the search is still there after going back from a profile
+  const [params, setParams] = useSearchParams()
+  const text = params.get('search') ?? ''
+  const search = useDebounced(text.trim())
   const people = useInfiniteQuery({
-    queryKey: ['people'],
-    queryFn: ({ pageParam }) => getPeople(pageParam),
+    queryKey: ['people', search],
+    queryFn: ({ pageParam }) => getPeople(search, pageParam),
+    placeholderData: keepPreviousData,
     initialPageParam: 0,
     getNextPageParam: (lastPage, _pages, page) => (lastPage.last ? undefined : page + 1),
   })
@@ -16,8 +22,23 @@ export function PeoplePage() {
   return (
     <>
       <h1>People</h1>
-      <p className="muted">Choose someone to see their posts.</p>
+      <form className="field" role="search" onSubmit={(event) => event.preventDefault()}>
+        <label htmlFor="search">Search by name, city, country or skill</label>
+        <input
+          id="search"
+          type="search"
+          autoComplete="off"
+          maxLength={MAX_SEARCH_LENGTH}
+          value={text}
+          onChange={({ target }) => setParams(target.value ? { search: target.value } : {}, { replace: true })}
+        />
+      </form>
       {people.isPending && <Loading />}
+      <div role="status">
+        {people.isSuccess && !people.isPlaceholderData && users.length === 0 && (
+          <p className="status">{search ? `Nobody found for “${search}”.` : 'Nobody here yet.'}</p>
+        )}
+      </div>
       <ul className="list">
         {users.map((user) => (
           <li key={user.id}>

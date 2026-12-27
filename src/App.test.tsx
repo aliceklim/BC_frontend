@@ -153,7 +153,10 @@ beforeEach(() => {
     if (path === '/countries') return json([{ id: 'c1', title: 'Italy' }])
     if (path === '/users') {
       const page = Number(url.searchParams.get('page'))
-      const all = Object.values(users)
+      const words = (url.searchParams.get('search') ?? '').toLowerCase().split(' ')
+      const all = Object.values(users).filter((user) =>
+        words.every((word) => JSON.stringify(user).toLowerCase().includes(word)),
+      )
       return json({ content: all.slice(page * peoplePageSize, (page + 1) * peoplePageSize), last: (page + 1) * peoplePageSize >= all.length })
     }
     if (path.includes('/recommendations')) {
@@ -893,4 +896,27 @@ it("does not offer to change recommendations between other people", async () => 
   expect(await screen.findByText('Knows Java well')).toBeInTheDocument()
   expect(await screen.findByRole('button', { name: 'Write a recommendation' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /^(Edit your|Delete) recommendation/ })).not.toBeInTheDocument()
+})
+
+it('searches for people', async () => {
+  const user = userEvent.setup()
+  renderApp()
+  await screen.findByRole('link', { name: /Alice Klim/ })
+  await user.type(screen.getByRole('searchbox'), 'bob smith')
+  await waitFor(() => expect(screen.queryByRole('link', { name: /Alice Klim/ })).not.toBeInTheDocument())
+  expect(screen.getByRole('link', { name: /Bob Smith/ })).toBeInTheDocument()
+
+  await user.clear(screen.getByRole('searchbox'))
+  await user.type(screen.getByRole('searchbox'), 'zzz')
+  expect(await screen.findByText('Nobody found for “zzz”.')).toBeInTheDocument()
+
+  await user.clear(screen.getByRole('searchbox'))
+  expect(await screen.findByRole('link', { name: /Alice Klim/ })).toBeInTheDocument()
+})
+
+it('opens a search from the address', async () => {
+  renderApp('/?search=bob')
+  expect(await screen.findByRole('link', { name: /Bob Smith/ })).toBeInTheDocument()
+  expect(screen.getByRole('searchbox')).toHaveValue('bob')
+  expect(screen.queryByRole('link', { name: /Alice Klim/ })).not.toBeInTheDocument()
 })
