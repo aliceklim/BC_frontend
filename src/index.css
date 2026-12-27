@@ -319,3 +319,51 @@ fieldset {
   border: 1px solid var(--border);
   border-radius: 0.375rem;
 }
+
+.avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  object-fit: cover;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1;
+  color: #ffffff;
+}
+
+.avatar.large {
+  width: 6rem;
+  height: 6rem;
+  font-size: 2rem;
+}
+
+.user-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  vertical-align: middle;
+  text-decoration: none;
+}
+
+/* Underlines the name, but not the initials */
+a.user-name > :last-child {
+  text-decoration: underline;
+}
+
+.profile-top {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 1rem 0;
+}
+
+.profile-top h1 {
+  margin-top: 0;
+}
+
+.picture-form {
+  margin-bottom: 1rem;
+}

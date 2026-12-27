@@ -86,7 +86,7 @@ function EditForm({ kind, id, text: oldText, onSave, onClose }: EditFormProps) {
 }
 
 type DeleteQuestionProps = {
-  kind: Props['kind'] | 'recommendation'
+  kind: Props['kind'] | 'recommendation' | 'picture'
   onDelete: () => Promise<unknown>
   onClose: () => void
 }

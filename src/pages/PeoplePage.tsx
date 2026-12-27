@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
 import { getPeople, MAX_SEARCH_LENGTH } from '../api/client'
+import { Avatar } from '../components/Avatar'
 import { ErrorMessage, Loading } from '../components/Status'
 import { useDebounced } from '../lib/useDebounced'
 import { fullName } from '../user/useUser'
@@ -43,7 +44,10 @@ export function PeoplePage() {
         {users.map((user) => (
           <li key={user.id}>
             <Link className="card person" to={`/users/${user.id}`}>
-              <strong>{fullName(user)}</strong>
+              <strong className="user-name">
+                <Avatar user={user} />
+                {fullName(user)}
+              </strong>
               <span>{user.aboutMe}</span>
               <span className="muted">{[user.city, user.country?.title].filter(Boolean).join(', ')}</span>
             </Link>

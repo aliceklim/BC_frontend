@@ -371,3 +371,28 @@ export function deleteRecommendation(userId: string, recommendationId: string): 
     }),
   )
 }
+
+export const PICTURE_TYPES = ['image/jpeg', 'image/png']
+export const MAX_PICTURE_SIZE = 5 * 1024 * 1024
+
+export function pictureAddress(userId: string, pictureId: string, size: 'SMALL' | 'LARGE'): string {
+  return `/api/v1/users/${userId}/pictures/${pictureId}?size=${size}`
+}
+
+/** Sends the file itself as the request body. */
+export async function saveOwnPicture(file: File): Promise<void> {
+  const response = await options.fetch(
+    new Request(`${options.baseUrl}/api/v1/users/me/picture`, {
+      method: 'PUT',
+      headers: { 'Content-Type': file.type },
+      body: file,
+    }),
+  )
+  if (!response.ok) {
+    throw new ApiError(response.status, messageFrom(await response.json().catch(() => null), response.status))
+  }
+}
+
+export function deleteOwnPicture(): Promise<void> {
+  return checkOk(users.DELETE('/api/v1/users/me/picture'))
+}

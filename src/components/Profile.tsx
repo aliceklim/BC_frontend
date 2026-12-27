@@ -4,8 +4,10 @@ import { MAX_EXPERIENCE } from '../lib/profile'
 import { plural } from '../lib/plural'
 import { fullName } from '../user/useUser'
 import { useViewer } from '../user/viewer'
+import { Avatar } from './Avatar'
 import { FollowButton } from './FollowButton'
 import { Goals } from './Goals'
+import { PictureForm } from './PictureForm'
 import { ProfileForm } from './ProfileForm'
 import { Recommendations } from './Recommendations'
 import { Skills } from './Skills'
@@ -19,10 +21,16 @@ export function Profile({ user }: { user: User & { id: string } }) {
   if (isEditing) return <ProfileForm user={user} onClose={() => setIsEditing(false)} />
   return (
     <section>
-      <h1>{fullName(user)}</h1>
-      <p className="muted">
-        {plural(user.followerIds?.length ?? 0, 'follower')} · {user.followeeIds?.length ?? 0} following
-      </p>
+      <div className="profile-top">
+        <Avatar user={user} size="large" />
+        <div>
+          <h1>{fullName(user)}</h1>
+          <p className="muted">
+            {plural(user.followerIds?.length ?? 0, 'follower')} · {user.followeeIds?.length ?? 0} following
+          </p>
+        </div>
+      </div>
+      {isOwn && <PictureForm user={user} />}
       {user.aboutMe && <p className="content about">{user.aboutMe}</p>}
       <dl className="facts">
         {place && <Fact name="Location" value={place} />}

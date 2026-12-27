@@ -60,6 +60,7 @@ let events: { id: string; title: string; maxAttendees: number }[]
 let participants: string[]
 let joinError: string | null
 let peoplePageSize: number
+let pictureError: string | null
 let commentError: { status: number; message: string } | null
 
 const json = (body: unknown, status = 200) =>
@@ -83,12 +84,20 @@ beforeEach(() => {
   participants = []
   joinError = null
   peoplePageSize = 20
+  pictureError = null
   session = null
   document.cookie = 'XSRF-TOKEN=csrf-value'
   vi.mocked(openPage).mockReset()
   vi.stubGlobal('fetch', async (request: Request) => {
     const url = new URL(request.url)
     const text = await request.text()
+    if (url.pathname === '/api/v1/users/me/picture' && session) {
+      requests.push({ method: request.method, url, csrf: request.headers.get('X-XSRF-TOKEN'), body: null })
+      if (pictureError) return json({ message: pictureError }, 400)
+      const { pictureId: _, ...rest } = users[session.id] as { pictureId?: string }
+      users[session.id] = request.method === 'PUT' ? { ...rest, pictureId: `p${requests.length}` } : rest
+      return new Response(null, { status: 204 })
+    }
     const body = text ? JSON.parse(text) : null
     requests.push({ method: request.method, url, csrf: request.headers.get('X-XSRF-TOKEN'), body })
     if (!session) return new Response(null, { status: 401 })
@@ -726,11 +735,11 @@ it('likes a post and takes the like back', async () => {
 
   await user.click(button)
   await waitFor(() => expect(button).toHaveAttribute('aria-pressed', 'true'))
-  expect(button.parentElement).toHaveTextContent('2Liked by you and Bob Smith')
+  expect(button.parentElement).toHaveTextContent('2Liked by you and BSBob Smith')
 
   await user.click(button)
   await waitFor(() => expect(button).toHaveAttribute('aria-pressed', 'false'))
-  expect(button.parentElement).toHaveTextContent('1Liked by Bob Smith')
+  expect(button.parentElement).toHaveTextContent('1Liked by BSBob Smith')
 })
 
 it('shows the 5 latest people and the number of others', async () => {
@@ -741,7 +750,7 @@ it('shows the 5 latest people and the number of others', async () => {
 
   expect(await screen.findByText(/and 2 others/)).toHaveTextContent(/^Liked by .* and 2 others$/)
   await waitFor(() => {
-    const names = screen.getAllByRole('link', { name: /^Person/ }).map((link) => link.textContent)
+    const names = screen.getAllByRole('link', { name: /^Person/ }).map((link) => link.lastChild?.textContent)
     expect(names).toEqual(['Person 1', 'Person 2', 'Person 3', 'Person 4', 'Person 5'])
   })
 })
@@ -919,4 +928,49 @@ it('opens a search from the address', async () => {
   expect(await screen.findByRole('link', { name: /Bob Smith/ })).toBeInTheDocument()
   expect(screen.getByRole('searchbox')).toHaveValue('bob')
   expect(screen.queryByRole('link', { name: /Alice Klim/ })).not.toBeInTheDocument()
+})
+
+const pictures = () => Array.from(document.querySelectorAll('img')).map((image) => image.getAttribute('src'))
+
+it('uploads and removes your own picture', async () => {
+  const user = userEvent.setup()
+  renderApp(`/users/${ALICE}`)
+  expect(await screen.findByText('AK')).toBeInTheDocument()
+  await screen.findByRole('button', { name: 'Upload picture' })
+  await user.upload(screen.getByLabelText('Picture file'), new File(['x'], 'me.png', { type: 'image/png' }))
+
+  expect(await screen.findByRole('button', { name: 'Change picture' })).toBeInTheDocument()
+  expect(pictures()[0]).toMatch(new RegExp(`^/api/v1/users/${ALICE}/pictures/p\\d+\\?size=LARGE$`))
+  expect(requests.find((request) => request.method === 'PUT')!.csrf).toBe('csrf-value')
+
+  await user.click(screen.getByRole('button', { name: 'Remove picture' }))
+  await user.click(screen.getByRole('button', { name: 'Yes, delete' }))
+  expect(await screen.findByRole('button', { name: 'Upload picture' })).toBeInTheDocument()
+  expect(screen.getByText('AK')).toBeInTheDocument()
+  expect(pictures()).toEqual([])
+})
+
+it('refuses wrong files before sending them, and shows what the backend says', async () => {
+  const user = userEvent.setup({ applyAccept: false })
+  renderApp(`/users/${ALICE}`)
+  await screen.findByRole('button', { name: 'Upload picture' })
+  const input = screen.getByLabelText('Picture file')
+  await user.upload(input, new File(['x'], 'me.pdf', { type: 'application/pdf' }))
+  expect(await screen.findByText(/Choose a JPG or PNG picture/)).toBeInTheDocument()
+  await user.upload(input, new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'big.png', { type: 'image/png' }))
+  expect(await screen.findByText(/at most 5 MB/)).toBeInTheDocument()
+  expect(requests.filter((request) => request.method === 'PUT')).toEqual([])
+
+  pictureError = 'This file is not a JPG or PNG picture'
+  await user.upload(input, new File(['x'], 'fake.png', { type: 'image/png' }))
+  expect(await screen.findByText(/This file is not a JPG or PNG picture/)).toBeInTheDocument()
+})
+
+it('shows initials when a picture does not load, and no upload for other people', async () => {
+  users[BOB] = { ...users[BOB], pictureId: 'gone' }
+  renderApp(`/users/${BOB}`)
+  await waitFor(() => expect(pictures()).toHaveLength(1))
+  fireEvent.error(document.querySelector('img')!)
+  expect(await screen.findByText('BS')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /picture/ })).not.toBeInTheDocument()
 })
