@@ -9,6 +9,7 @@ import { EventPage } from './pages/EventPage'
 import { EventsPage } from './pages/EventsPage'
 import { FeedPage } from './pages/FeedPage'
 import { NewEventPage } from './pages/NewEventPage'
+import { NotificationsPage } from './pages/NotificationsPage'
 import { PeoplePage } from './pages/PeoplePage'
 import { PostPage } from './pages/PostPage'
 import { StartPage } from './pages/StartPage'
@@ -65,6 +66,7 @@ function LoggedInApp({ me }: { me: Me }) {
         <Route path="events" element={<EventsPage />} />
         <Route path="events/new" element={<NewEventPage />} />
         <Route path="events/:eventId" element={<EventPage />} />
+        <Route path="notifications" element={<NotificationsPage />} />
         <Route path="users/:userId" element={<UserPage />} />
         <Route path="posts/:postId" element={<PostPage />} />
         <Route path="*" element={<h1>Page not found</h1>} />

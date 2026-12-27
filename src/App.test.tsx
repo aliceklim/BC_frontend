@@ -48,6 +48,9 @@ let followers: Record<string, string[]>
 type Recommendation = { id: string; authorId: string; content: string; confirmedSkillIds: string[]; createdAt: string }
 /** By the ID of the person they are about. */
 let recommendations: Record<string, Recommendation[]>
+type Notification = { id: number; type: string; actorId: string; postId?: number; createdAt: string; read: boolean }
+/** Newest first, always for the logged-in user. */
+let notifications: Notification[]
 /** Who likes what, by "posts/7" or "comments/1", the latest first. */
 let likes: Record<string, string[]>
 let likeError: string | null
@@ -74,6 +77,7 @@ beforeEach(() => {
   users = { ...initialUsers }
   likes = {}
   recommendations = {}
+  notifications = []
   likeError = null
   feed = []
   drafts = []
@@ -153,6 +157,16 @@ beforeEach(() => {
         return new Response(field === 'skills' ? null : '', { status: field === 'skills' ? 204 : 200 })
       }
       return json({})
+    }
+    if (path === '/notifications/unread-count') return json({ count: notifications.filter(({ read }) => !read).length })
+    if (path === '/notifications/read') {
+      const lastSeenId = Number(url.searchParams.get('lastSeenId'))
+      notifications = notifications.map((item) => (item.id <= lastSeenId ? { ...item, read: true } : item))
+      return new Response(null, { status: 204 })
+    }
+    if (path === '/notifications') {
+      const page = Number(url.searchParams.get('page'))
+      return json({ content: notifications.slice(page * 20, (page + 1) * 20), last: (page + 1) * 20 >= notifications.length })
     }
     if (path === '/users/me') {
       const id = viewer
@@ -973,4 +987,61 @@ it('shows initials when a picture does not load, and no upload for other people'
   fireEvent.error(document.querySelector('img')!)
   expect(await screen.findByText('BS')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /picture/ })).not.toBeInTheDocument()
+})
+
+const notification = (id: number, type: string, read = false) => ({
+  id,
+  type,
+  actorId: BOB,
+  createdAt: '2026-12-27T10:00:00Z',
+  read,
+  ...(type.startsWith('POST') || type.startsWith('COMMENT') ? { postId: 7 } : {}),
+})
+
+it('counts new notifications and marks them as read on their page', async () => {
+  notifications = [
+    notification(5, 'RECOMMENDED'),
+    notification(4, 'FOLLOWED'),
+    notification(3, 'POST_COMMENTED'),
+    notification(2, 'COMMENT_LIKED', true),
+    notification(1, 'POST_LIKED', true),
+  ]
+  const user = userEvent.setup()
+  renderApp()
+  await user.click(await screen.findByRole('link', { name: 'Notifications, 3 new' }))
+
+  expect(await screen.findAllByRole('link', { name: 'Bob Smith' })).toHaveLength(5)
+  const texts = screen.getAllByRole('listitem').map((item) => item.querySelector('p')!.textContent!.replace('BS', ''))
+  expect(texts).toEqual([
+    'Bob Smith wrote a recommendation for you',
+    'Bob Smith started following you',
+    'Bob Smith commented on your post',
+    'Bob Smith liked your comment',
+    'Bob Smith liked your post',
+  ])
+  expect(screen.getAllByText('New')).toHaveLength(3)
+  expect(screen.getAllByRole('link', { name: 'your post' })[0]).toHaveAttribute('href', '/posts/7')
+  expect(screen.getByRole('link', { name: 'a recommendation' })).toHaveAttribute('href', `/users/${ALICE}`)
+
+  expect(await screen.findByRole('link', { name: 'Notifications' })).toBeInTheDocument()
+  const marked = requests.filter((request) => request.method === 'PUT')
+  expect(marked).toHaveLength(1)
+  expect(marked[0].url.search).toBe('?lastSeenId=5')
+  expect(marked[0].csrf).toBe('csrf-value')
+})
+
+it('loads older notifications and does not mark read ones again', async () => {
+  notifications = Array.from({ length: 25 }, (_, index) => notification(25 - index, 'FOLLOWED', true))
+  const user = userEvent.setup()
+  renderApp('/notifications')
+  await user.click(await screen.findByRole('button', { name: 'Show older notifications' }))
+  await waitFor(() => expect(screen.getAllByText(/started following you/)).toHaveLength(25))
+  expect(screen.queryByRole('button', { name: 'Show older notifications' })).not.toBeInTheDocument()
+  expect(requests.filter((request) => request.method === 'PUT')).toEqual([])
+})
+
+it('says when there are no notifications', async () => {
+  renderApp('/notifications')
+  expect(await screen.findByText(/^Nothing yet/)).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Notifications' })).toBeInTheDocument()
 })

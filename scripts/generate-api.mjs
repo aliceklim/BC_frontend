@@ -1,5 +1,5 @@
 // Generates TypeScript types from the running backend services.
-// Usage: npm run generate:api (user_service and post_service must be running)
+// Usage: npm run generate:api (the services below must be running)
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -8,6 +8,7 @@ import { join } from 'node:path'
 const services = {
   'user-service': 'http://localhost:8088/v3/api-docs',
   'post-service': 'http://localhost:8081/v3/api-docs',
+  'notification-service': 'http://localhost:8083/v3/api-docs',
 }
 
 const workDir = mkdtempSync(join(tmpdir(), 'openapi-'))

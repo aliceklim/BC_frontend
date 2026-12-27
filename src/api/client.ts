@@ -1,4 +1,8 @@
 import createClient from 'openapi-fetch'
+import type {
+  components as NotificationComponents,
+  paths as NotificationPaths,
+} from './generated/notification-service'
 import type { components as PostComponents, paths as PostPaths } from './generated/post-service'
 import type { components as UserComponents, paths as UserPaths } from './generated/user-service'
 
@@ -33,6 +37,7 @@ const options = {
 }
 const users = createClient<UserPaths>(options)
 const posts = createClient<PostPaths>(options)
+const notifications = createClient<NotificationPaths>(options)
 
 const COMMENTS_LIMIT = 100
 /** The backend sends the likes of this many posts or comments per call. */
@@ -395,4 +400,22 @@ export async function saveOwnPicture(file: File): Promise<void> {
 
 export function deleteOwnPicture(): Promise<void> {
   return checkOk(users.DELETE('/api/v1/users/me/picture'))
+}
+
+export type Notification = NotificationComponents['schemas']['NotificationDto']
+export type NotificationsPage = NotificationComponents['schemas']['PageNotificationDto']
+
+/** The logged-in user's notifications, newest first. */
+export function getNotifications(page: number): Promise<NotificationsPage> {
+  return unwrap(notifications.GET('/api/v1/notifications', { params: { query: { page } } }))
+}
+
+export async function getUnreadCount(): Promise<number> {
+  const { count } = await unwrap(notifications.GET('/api/v1/notifications/unread-count'))
+  return count ?? 0
+}
+
+/** Marks this notification and all older ones as read. */
+export function markNotificationsRead(lastSeenId: number): Promise<void> {
+  return checkOk(notifications.PUT('/api/v1/notifications/read', { params: { query: { lastSeenId } } }))
 }

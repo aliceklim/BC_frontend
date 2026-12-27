@@ -367,3 +367,17 @@ a.user-name > :last-child {
 .picture-form {
   margin-bottom: 1rem;
 }
+
+.badge {
+  margin-left: 0.25rem;
+  padding: 0.0625rem 0.4375rem;
+  border-radius: 1rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.new {
+  color: var(--accent);
+}
