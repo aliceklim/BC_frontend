@@ -10,7 +10,7 @@ export function FeedPage() {
   const { viewerId } = useViewer()
   const feed = useInfiniteQuery({
     queryKey: ['posts', 'feed', viewerId],
-    queryFn: ({ pageParam }) => getFeed(viewerId, pageParam),
+    queryFn: ({ pageParam }) => getFeed(pageParam),
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (lastPage) => (lastPage.length < FEED_PAGE_SIZE ? undefined : lastPage.at(-1)?.id),
   })

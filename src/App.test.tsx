@@ -1,12 +1,17 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { App } from './App'
+import { openPage } from './lib/navigation'
+import { createQueryClient } from './lib/queryClient'
+
+vi.mock('./lib/navigation')
 
 const ALICE = '00000000-0000-0000-0000-000000000001'
 const BOB = '00000000-0000-0000-0000-000000000002'
+const NINA = '00000000-0000-0000-0000-000000000003'
 const initialUsers: Record<string, object> = {
   [ALICE]: { id: ALICE, name: 'Alice', surname: 'Klim', city: 'Rome', experience: 5, email: 'alice@example.com' },
   [BOB]: {
@@ -36,7 +41,9 @@ const event = {
 }
 
 let comments: object[]
-let requests: { method: string; url: URL; viewer: string | null; body: unknown }[]
+let requests: { method: string; url: URL; csrf: string | null; body: unknown }[]
+/** Who is logged in at the gateway. */
+let session: { id: string; email: string; firstName: string; lastName: string } | null
 let followers: Record<string, string[]>
 let feed: { id: number; content: string; authorId: string; publishedAt: string }[]
 let drafts: { id: number; content: string }[]
@@ -46,6 +53,7 @@ let editError: string | null
 let events: { id: string; title: string; maxAttendees: number }[]
 let participants: string[]
 let joinError: string | null
+let peoplePageSize: number
 let commentError: { status: number; message: string } | null
 
 const json = (body: unknown, status = 200) =>
@@ -65,15 +73,25 @@ beforeEach(() => {
   events = [event]
   participants = []
   joinError = null
+  peoplePageSize = 20
+  session = null
+  document.cookie = 'XSRF-TOKEN=csrf-value'
+  vi.mocked(openPage).mockReset()
   vi.stubGlobal('fetch', async (request: Request) => {
     const url = new URL(request.url)
     const text = await request.text()
     const body = text ? JSON.parse(text) : null
-    requests.push({ method: request.method, url, viewer: request.headers.get('x-user-id'), body })
+    requests.push({ method: request.method, url, csrf: request.headers.get('X-XSRF-TOKEN'), body })
+    if (!session) return new Response(null, { status: 401 })
+    const viewer = session.id
+    if (url.pathname === '/auth/me') return json(session)
+    if (url.pathname === '/logout') {
+      session = null
+      return new Response(null, { status: 204, headers: { Location: 'http://keycloak.test/logout' } })
+    }
     const path = url.pathname.replace('/api/v1', '')
     if (path.endsWith('/follow')) {
       const id = path.split('/')[2]
-      const viewer = request.headers.get('x-user-id')!
       followers[id] = request.method === 'PUT' ? [viewer] : []
       return new Response(null, { status: 204 })
     }
@@ -97,7 +115,7 @@ beforeEach(() => {
       return new Response('', { status: 200 })
     }
     if (path.startsWith('/skills/mine') || path.startsWith('/goals')) {
-      const id = request.headers.get('x-user-id')!
+      const id = viewer
       const [, kind, second, third] = path.split('/')
       const owner = users[id] as { skills?: Item[]; goals?: Item[] }
       const field = kind === 'skills' ? 'skills' : 'goals'
@@ -119,12 +137,19 @@ beforeEach(() => {
       return json({})
     }
     if (path === '/users/me') {
-      const id = request.headers.get('x-user-id')!
-      users[id] = { ...users[id], ...body }
+      const id = viewer
+      users[id] = { ...users[id], ...body, ...(request.method === 'POST' && { id }) }
       return json(users[id])
+    }
+    if (path === '/countries') return json([{ id: 'c1', title: 'Italy' }])
+    if (path === '/users') {
+      const page = Number(url.searchParams.get('page'))
+      const all = Object.values(users)
+      return json({ content: all.slice(page * peoplePageSize, (page + 1) * peoplePageSize), last: (page + 1) * peoplePageSize >= all.length })
     }
     if (path.startsWith('/users/')) {
       const id = path.slice('/users/'.length)
+      if (!users[id]) return json({ message: 'Not found' }, 404)
       const followeeIds = Object.keys(followers).filter((other) => followers[other].includes(id))
       return json({ ...users[id], followerIds: followers[id], followeeIds })
     }
@@ -173,21 +198,92 @@ beforeEach(() => {
   })
 })
 
-function renderApp(path = '/') {
+const logIn = (id: string) => {
+  const [firstName, lastName] = id === ALICE ? ['Alice', 'Klim'] : id === BOB ? ['Bob', 'Smith'] : ['Nina', 'New']
+  session = { id, email: `${firstName.toLowerCase()}@example.com`, firstName, lastName }
+}
+
+function renderApp(path = '/', userId: string | null = ALICE) {
+  if (userId) logIn(userId)
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={createQueryClient({ retry: false })}>
       <MemoryRouter initialEntries={[path]}>
-        <App userIds={[ALICE, BOB]} />
+        <App />
       </MemoryRouter>
     </QueryClientProvider>,
   )
 }
 
-it('goes from a user to their post and adds a comment as the chosen user', async () => {
+it('shows only the start page without a login', async () => {
+  const user = userEvent.setup()
+  renderApp('/posts/7', null)
+  await user.click(await screen.findByRole('button', { name: 'Log in' }))
+  expect(openPage).toHaveBeenLastCalledWith('/oauth2/authorization/keycloak')
+  await user.click(screen.getByRole('button', { name: 'Sign up' }))
+  expect(openPage).toHaveBeenLastCalledWith('/oauth2/authorization/keycloak?signup')
+  expect(requests.map((request) => request.url.pathname)).toEqual(['/auth/me'])
+})
+
+it('says when the login did not work', async () => {
+  renderApp('/?loginFailed', null)
+  expect(await screen.findByRole('alert')).toHaveTextContent('The login did not work')
+})
+
+it('returns to the page the user wanted to see after the login', async () => {
+  sessionStorage.setItem('returnTo', '/posts/7')
+  renderApp()
+  expect(await screen.findByRole('heading', { name: 'Hello world' })).toBeInTheDocument()
+  expect(sessionStorage.getItem('returnTo')).toBeNull()
+})
+
+it('asks new users for their profile first', async () => {
+  const user = userEvent.setup()
+  renderApp('/feed', NINA)
+  await screen.findByRole('heading', { name: /Create your profile/ })
+  expect(screen.getByLabelText('First name')).toHaveValue('Nina')
+  await user.type(screen.getByLabelText('City'), 'Turin')
+  expect(screen.getByRole('button', { name: 'Create profile' })).toBeDisabled()
+  await user.selectOptions(screen.getByLabelText('Country'), await screen.findByRole('option', { name: 'Italy' }))
+  await user.click(screen.getByRole('button', { name: 'Create profile' }))
+
+  expect(await screen.findByRole('heading', { name: 'Feed' })).toBeInTheDocument()
+  expect(requests.find((request) => request.method === 'POST')).toMatchObject({
+    csrf: 'csrf-value',
+    body: { name: 'Nina', surname: 'New', city: 'Turin', countryId: 'c1', aboutMe: '' },
+  })
+})
+
+it('logs out here and in Keycloak', async () => {
   const user = userEvent.setup()
   renderApp()
-  await screen.findByRole('option', { name: 'Bob Smith' })
-  await user.selectOptions(screen.getByLabelText('Acting as'), BOB)
+  await user.click(await screen.findByRole('button', { name: 'Log out' }))
+  await waitFor(() => expect(vi.mocked(openPage).mock.calls[0]?.[0]).toBe('http://keycloak.test/logout'))
+  expect(requests.find((request) => request.url.pathname === '/logout')!.csrf).toBe('csrf-value')
+})
+
+it('goes back to the start page when the login has expired', async () => {
+  const user = userEvent.setup()
+  renderApp()
+  await screen.findByRole('link', { name: /Bob Smith/ })
+  session = null
+  await user.click(screen.getByRole('link', { name: 'Feed' }))
+  expect(await screen.findByRole('button', { name: 'Log in' })).toBeInTheDocument()
+})
+
+it('loads more people', async () => {
+  peoplePageSize = 1
+  const user = userEvent.setup()
+  renderApp()
+  await screen.findByRole('link', { name: /Alice Klim/ })
+  expect(screen.queryByRole('link', { name: /Bob Smith/ })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Show more people' }))
+  expect(await screen.findByRole('link', { name: /Bob Smith/ })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Show more people' })).not.toBeInTheDocument()
+})
+
+it('goes from a user to their post and adds a comment', async () => {
+  const user = userEvent.setup()
+  renderApp('/', BOB)
   await user.click(await screen.findByRole('link', { name: /Alice Klim/ }))
   await user.click(await screen.findByRole('link', { name: /Hello world/ }))
   await screen.findByText(/No comments yet/)
@@ -199,7 +295,7 @@ it('goes from a user to their post and adds a comment as the chosen user', async
   expect(within(comment).getByRole('link', { name: 'Bob Smith' })).toBeInTheDocument()
   expect(screen.getByLabelText('Add a comment')).toHaveValue('')
   const sent = requests.find((request) => request.method === 'POST')!
-  expect(sent.viewer).toBe(BOB)
+  expect(sent.csrf).toBe('csrf-value')
   expect(sent.body).toEqual({ postId: 7, content: 'Nice post', authorId: BOB })
 })
 
@@ -288,11 +384,10 @@ const feedPosts = (count: number) =>
     publishedAt: '2026-12-26T21:24:51',
   }))
 
-it('shows the feed of the chosen user and loads older posts', async () => {
+it('shows the feed and loads older posts', async () => {
   feed = feedPosts(23)
-  localStorage.setItem('viewerId', BOB)
   const user = userEvent.setup()
-  renderApp('/feed')
+  renderApp('/feed', BOB)
 
   expect(await screen.findByText('Feed post 1.')).toBeInTheDocument()
   expect(screen.getAllByText('26 Dec 2026, 21:24', { exact: false })).toHaveLength(20)
@@ -304,7 +399,6 @@ it('shows the feed of the chosen user and loads older posts', async () => {
 
   const feedRequests = requests.filter((request) => request.url.pathname === '/api/v1/feed')
   expect(feedRequests.map((request) => request.url.search)).toEqual(['', '?postId=81'])
-  expect(feedRequests.every((request) => request.viewer === BOB)).toBe(true)
 })
 
 it('explains an empty feed', async () => {
@@ -391,8 +485,7 @@ it('edits and deletes a draft', async () => {
 })
 
 it("does not offer to change someone else's post", async () => {
-  localStorage.setItem('viewerId', BOB)
-  renderApp('/posts/7')
+  renderApp('/posts/7', BOB)
   await screen.findByRole('heading', { name: 'Hello world' })
   expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
@@ -412,7 +505,6 @@ it('edits your own profile', async () => {
   expect(await screen.findByText('Milan')).toBeInTheDocument()
   expect(screen.getByText('Java dev')).toBeInTheDocument()
   const sent = requests.find((request) => request.url.pathname.endsWith('/users/me'))!
-  expect(sent.viewer).toBe(ALICE)
   expect(sent.body).toEqual({ name: 'Alice', surname: 'Klim', aboutMe: 'Java dev', city: 'Milan', experience: 5 })
 })
 
@@ -425,9 +517,8 @@ it("shows someone else's skills and goals, but not their email or an edit button
 })
 
 it('joins an event and cancels the registration', async () => {
-  localStorage.setItem('viewerId', BOB)
   const user = userEvent.setup()
-  renderApp('/events')
+  renderApp('/events', BOB)
   await user.click(await screen.findByRole('link', { name: /Java meetup/ }))
   expect(await screen.findByText('0 of 1')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Delete event' })).not.toBeInTheDocument()
@@ -449,8 +540,7 @@ it('joins an event and cancels the registration', async () => {
 
 it('does not offer to join a full event', async () => {
   participants = [ALICE]
-  localStorage.setItem('viewerId', BOB)
-  renderApp('/events/e1')
+  renderApp('/events/e1', BOB)
   expect(await screen.findByText('This event is full.')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Join event' })).not.toBeInTheDocument()
 })

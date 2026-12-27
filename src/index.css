@@ -280,3 +280,13 @@ button.remove {
   background: transparent;
   color: var(--muted);
 }
+
+.start {
+  padding-top: 15vh;
+  text-align: center;
+}
+
+.start .actions {
+  justify-content: center;
+  margin-top: 1.5rem;
+}

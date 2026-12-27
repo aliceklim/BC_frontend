@@ -9,7 +9,7 @@ export function FollowButton({ user }: { user: User & { id: string } }) {
   const queryClient = useQueryClient()
   const isFollowing = user.followerIds?.includes(viewerId) ?? false
   const { mutate, isPending, error } = useMutation({
-    mutationFn: () => (isFollowing ? unfollow(viewerId, user.id) : follow(viewerId, user.id)),
+    mutationFn: () => (isFollowing ? unfollow(user.id) : follow(user.id)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['posts', 'feed', viewerId] })
       // Both profiles show follower numbers. The button stays disabled until they are up to date.

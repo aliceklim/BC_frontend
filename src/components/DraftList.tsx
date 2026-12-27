@@ -6,10 +6,9 @@ import { OwnPostActions } from './OwnPostActions'
 import { ErrorMessage } from './Status'
 
 function Draft({ draft }: { draft: Post }) {
-  const { viewerId } = useViewer()
   const queryClient = useQueryClient()
   const { mutate, isPending, error } = useMutation({
-    mutationFn: () => publishPost(viewerId, draft.id),
+    mutationFn: () => publishPost(draft.id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['posts'] }),
   })
   return (

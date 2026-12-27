@@ -8,7 +8,7 @@ import { useViewer } from '../user/viewer'
 
 export function EventsPage() {
   const { viewerId } = useViewer()
-  const events = useQuery({ queryKey: ['events', 'list'], queryFn: () => getEvents(viewerId) })
+  const events = useQuery({ queryKey: ['events', 'list'], queryFn: () => getEvents() })
   const joined = useQuery({ queryKey: ['events', 'joined', viewerId], queryFn: () => getJoinedEvents(viewerId) })
   const joinedIds = new Set(joined.data?.map((event) => event.id))
 

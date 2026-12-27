@@ -11,7 +11,7 @@ async function submitPost(viewerId: string, { content, publish }: Submission): P
   const draft = await createDraft(viewerId, content)
   if (!publish) return null
   try {
-    await publishPost(viewerId, draft.id)
+    await publishPost(draft.id)
     return null
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'unknown error'

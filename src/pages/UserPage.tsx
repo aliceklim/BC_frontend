@@ -16,7 +16,7 @@ export function UserPage() {
   const user = useUser(userId)
   const posts = useQuery({
     queryKey: ['posts', 'author', userId],
-    queryFn: () => getPublishedPosts(viewerId, userId),
+    queryFn: () => getPublishedPosts(userId),
   })
 
   if (user.error) return <ErrorMessage error={user.error} onRetry={() => void user.refetch()} />

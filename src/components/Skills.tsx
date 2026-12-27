@@ -11,13 +11,13 @@ export function Skills({ user, isOwn }: { user: User; isOwn: boolean }) {
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['user', viewerId] })
   const [title, setTitle] = useState('')
   const add = useMutation({
-    mutationFn: () => addSkill(viewerId, title.trim()),
+    mutationFn: () => addSkill(title.trim()),
     onSuccess: () => {
       setTitle('')
       return refresh()
     },
   })
-  const remove = useMutation({ mutationFn: (skillId: string) => removeSkill(viewerId, skillId), onSuccess: refresh })
+  const remove = useMutation({ mutationFn: (skillId: string) => removeSkill(skillId), onSuccess: refresh })
   const skills = user.skills?.toSorted((a, b) => (a.title ?? '').localeCompare(b.title ?? '')) ?? []
 
   if (!isOwn && skills.length === 0) return null

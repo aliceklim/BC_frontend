@@ -29,7 +29,7 @@ export interface paths {
         };
         get?: never;
         put: operations["updateProfile"];
-        post?: never;
+        post: operations["createProfile"];
         delete?: never;
         options?: never;
         head?: never;
@@ -113,22 +113,6 @@ export interface paths {
         put: operations["updateEvent"];
         /** Add event */
         post: operations["create_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/users/new": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["createUser"];
         delete?: never;
         options?: never;
         head?: never;
@@ -222,7 +206,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["getUsersByIds"];
+        get: operations["getUsers"];
         put?: never;
         post?: never;
         delete?: never;
@@ -475,6 +459,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/countries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCountries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/skills/mine/{skillId}": {
         parameters: {
             query?: never;
@@ -627,30 +627,15 @@ export interface components {
             /** @enum {string} */
             eventStatus: "PLANNED" | "IN_PROGRESS" | "CANCELED" | "COMPLETED";
         };
-        CreateUserRequestDto: {
-            username: string;
+        CreateProfileDto: {
             name: string;
             surname: string;
-            email: string;
-            phone?: string;
             aboutMe?: string;
             city: string;
+            /** Format: uuid */
+            countryId: string;
             /** Format: int32 */
             experience?: number;
-            country?: components["schemas"]["CountryDto"];
-            goals?: components["schemas"]["GoalDto"][];
-            skills?: components["schemas"]["SkillDto"][];
-            /** @enum {string} */
-            preference?: "EMAIL" | "PHONE" | "TELEGRAM";
-        };
-        CreatedUserDto: {
-            username?: string;
-            name?: string;
-            surname?: string;
-            /** Format: uuid */
-            id?: string;
-            email?: string;
-            profilePic?: string;
         };
         AddSkillDto: {
             title: string;
@@ -677,6 +662,40 @@ export interface components {
             /** @enum {string} */
             status?: "PENDING" | "ACCEPTED" | "REJECTED";
         };
+        PageUserDto: {
+            /** Format: int32 */
+            totalPages?: number;
+            /** Format: int64 */
+            totalElements?: number;
+            pageable?: components["schemas"]["PageableObject"];
+            /** Format: int32 */
+            numberOfElements?: number;
+            first?: boolean;
+            last?: boolean;
+            /** Format: int32 */
+            size?: number;
+            content?: components["schemas"]["UserDto"][];
+            /** Format: int32 */
+            number?: number;
+            sort?: components["schemas"]["SortObject"];
+            empty?: boolean;
+        };
+        PageableObject: {
+            /** Format: int32 */
+            pageNumber?: number;
+            /** Format: int32 */
+            pageSize?: number;
+            paged?: boolean;
+            unpaged?: boolean;
+            /** Format: int64 */
+            offset?: number;
+            sort?: components["schemas"]["SortObject"];
+        };
+        SortObject: {
+            sorted?: boolean;
+            unsorted?: boolean;
+            empty?: boolean;
+        };
         UserFilterDto: {
             namePattern?: string;
             aboutPattern?: string;
@@ -702,40 +721,6 @@ export interface components {
             /** Format: int32 */
             size?: number;
             sort?: string[];
-        };
-        PageUserDto: {
-            /** Format: int32 */
-            totalPages?: number;
-            /** Format: int64 */
-            totalElements?: number;
-            pageable?: components["schemas"]["PageableObject"];
-            /** Format: int32 */
-            numberOfElements?: number;
-            first?: boolean;
-            last?: boolean;
-            /** Format: int32 */
-            size?: number;
-            content?: components["schemas"]["UserDto"][];
-            /** Format: int32 */
-            number?: number;
-            sort?: components["schemas"]["SortObject"];
-            empty?: boolean;
-        };
-        PageableObject: {
-            paged?: boolean;
-            unpaged?: boolean;
-            /** Format: int32 */
-            pageNumber?: number;
-            /** Format: int32 */
-            pageSize?: number;
-            /** Format: int64 */
-            offset?: number;
-            sort?: components["schemas"]["SortObject"];
-        };
-        SortObject: {
-            unsorted?: boolean;
-            sorted?: boolean;
-            empty?: boolean;
         };
         SkillCandidateDto: {
             skill?: components["schemas"]["SkillDto"];
@@ -794,9 +779,7 @@ export interface operations {
     followUser: {
         parameters: {
             query?: never;
-            header: {
-                "x-user-id": string;
-            };
+            header?: never;
             path: {
                 followeeId: string;
             };
@@ -843,9 +826,7 @@ export interface operations {
     unfollowUser: {
         parameters: {
             query?: never;
-            header: {
-                "x-user-id": string;
-            };
+            header?: never;
             path: {
                 followeeId: string;
             };
@@ -892,9 +873,7 @@ export interface operations {
     updateProfile: {
         parameters: {
             query?: never;
-            header: {
-                "x-user-id": string;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -906,6 +885,57 @@ export interface operations {
         responses: {
             /** @description OK */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UserDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProfileDto"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1438,57 +1468,6 @@ export interface operations {
             };
         };
     };
-    createUser: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateUserRequestDto"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CreatedUserDto"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     addOwnSkill: {
         parameters: {
             query?: never;
@@ -1738,10 +1717,15 @@ export interface operations {
             };
         };
     };
-    getUsersByIds: {
+    getUsers: {
         parameters: {
-            query: {
-                ids: string[];
+            query?: {
+                /** @description Zero-based page index (0..N) */
+                page?: number;
+                /** @description The size of the page to be returned */
+                size?: number;
+                /** @description Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported. */
+                sort?: string[];
             };
             header?: never;
             path?: never;
@@ -1755,7 +1739,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["UserDto"][];
+                    "*/*": components["schemas"]["PageUserDto"];
                 };
             };
             /** @description Bad Request */
@@ -1790,9 +1774,7 @@ export interface operations {
     getUser: {
         parameters: {
             query?: never;
-            header: {
-                "x-user-id": string;
-            };
+            header?: never;
             path: {
                 userId: string;
             };
@@ -2552,6 +2534,53 @@ export interface operations {
                 };
                 content: {
                     "*/*": number;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getCountries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CountryDto"][];
                 };
             };
             /** @description Bad Request */

@@ -48,11 +48,10 @@ export function Goals({ user, isOwn }: { user: User; isOwn: boolean }) {
 }
 
 function GoalActions({ goal, goalId }: { goal: Goal; goalId: string }) {
-  const { viewerId } = useViewer()
   const refresh = useRefresh()
   const [isAsking, setIsAsking] = useState(false)
-  const complete = useMutation({ mutationFn: () => completeGoal(viewerId, goalId), onSuccess: refresh })
-  const remove = useMutation({ mutationFn: () => deleteGoal(viewerId, goalId), onSuccess: refresh })
+  const complete = useMutation({ mutationFn: () => completeGoal(goalId), onSuccess: refresh })
+  const remove = useMutation({ mutationFn: () => deleteGoal(goalId), onSuccess: refresh })
 
   if (isAsking) {
     return (
@@ -105,12 +104,11 @@ function GoalActions({ goal, goalId }: { goal: Goal; goalId: string }) {
 }
 
 function GoalForm() {
-  const { viewerId } = useViewer()
   const refresh = useRefresh()
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const { mutate, isPending, error } = useMutation({
-    mutationFn: () => createGoal(viewerId, title.trim(), description.trim()),
+    mutationFn: () => createGoal(title.trim(), description.trim()),
     onSuccess: () => {
       setTitle('')
       setDescription('')

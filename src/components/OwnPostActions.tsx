@@ -88,10 +88,9 @@ function EditForm({ post, onClose }: { post: Post; onClose: () => void }) {
 }
 
 function DeleteQuestion({ post, onClose, onDeleted }: { post: Post; onClose: () => void; onDeleted?: () => void }) {
-  const { viewerId } = useViewer()
   const queryClient = useQueryClient()
   const { mutate, isPending, error } = useMutation({
-    mutationFn: () => deletePost(viewerId, post.id),
+    mutationFn: () => deletePost(post.id),
     onSuccess: () => {
       onDeleted?.()
       return queryClient.invalidateQueries({ queryKey: ['posts'] })

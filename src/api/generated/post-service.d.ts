@@ -459,13 +459,13 @@ export interface components {
             sort?: string[];
         };
         PagePostDto: {
-            /** Format: int64 */
-            totalElements?: number;
             /** Format: int32 */
             totalPages?: number;
+            /** Format: int64 */
+            totalElements?: number;
+            pageable?: components["schemas"]["PageableObject"];
             /** Format: int32 */
             numberOfElements?: number;
-            pageable?: components["schemas"]["PageableObject"];
             first?: boolean;
             last?: boolean;
             /** Format: int32 */
@@ -543,13 +543,13 @@ export interface components {
             followeeIds?: string[];
         };
         PageCommentDto: {
-            /** Format: int64 */
-            totalElements?: number;
             /** Format: int32 */
             totalPages?: number;
+            /** Format: int64 */
+            totalElements?: number;
+            pageable?: components["schemas"]["PageableObject"];
             /** Format: int32 */
             numberOfElements?: number;
-            pageable?: components["schemas"]["PageableObject"];
             first?: boolean;
             last?: boolean;
             /** Format: int32 */
@@ -572,9 +572,7 @@ export interface operations {
     softDeletePost: {
         parameters: {
             query?: never;
-            header: {
-                "x-user-id": string;
-            };
+            header?: never;
             path: {
                 id: number;
             };
@@ -630,9 +628,7 @@ export interface operations {
     updatePost: {
         parameters: {
             query?: never;
-            header: {
-                "x-user-id": string;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -756,9 +752,7 @@ export interface operations {
     updateComment: {
         parameters: {
             query?: never;
-            header: {
-                "x-user-id": string;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -818,9 +812,7 @@ export interface operations {
     publishPost: {
         parameters: {
             query?: never;
-            header: {
-                "x-user-id": string;
-            };
+            header?: never;
             path: {
                 id: number;
             };
@@ -932,9 +924,7 @@ export interface operations {
     createPost: {
         parameters: {
             query?: never;
-            header: {
-                "x-user-id": string;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -1048,9 +1038,7 @@ export interface operations {
     createComment: {
         parameters: {
             query?: never;
-            header: {
-                "x-user-id": string;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -1110,9 +1098,7 @@ export interface operations {
     getPostById: {
         parameters: {
             query?: never;
-            header: {
-                "x-user-id": string;
-            };
+            header?: never;
             path: {
                 id: number;
             };
@@ -1170,9 +1156,7 @@ export interface operations {
     getAllPostsByProjectId: {
         parameters: {
             query?: never;
-            header: {
-                "x-user-id": string;
-            };
+            header?: never;
             path: {
                 projectId: number;
             };
@@ -1230,9 +1214,7 @@ export interface operations {
     getUserDrafts: {
         parameters: {
             query?: never;
-            header: {
-                "x-user-id": string;
-            };
+            header?: never;
             path: {
                 id: string;
             };
@@ -1290,9 +1272,7 @@ export interface operations {
     getProjectDrafts: {
         parameters: {
             query?: never;
-            header: {
-                "x-user-id": string;
-            };
+            header?: never;
             path: {
                 id: number;
             };
@@ -1350,9 +1330,7 @@ export interface operations {
     getAllPostsByAuthorId: {
         parameters: {
             query?: never;
-            header: {
-                "x-user-id": string;
-            };
+            header?: never;
             path: {
                 userId: string;
             };
@@ -1410,9 +1388,7 @@ export interface operations {
     getAllPostsByProjectIdAndPublished: {
         parameters: {
             query?: never;
-            header: {
-                "x-user-id": string;
-            };
+            header?: never;
             path: {
                 projectId: number;
             };
@@ -1473,9 +1449,7 @@ export interface operations {
                 hashtagContent: string;
                 pageable: components["schemas"]["Pageable"];
             };
-            header: {
-                "x-user-id": string;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -1531,9 +1505,7 @@ export interface operations {
     getAllPostsByAuthorIdAndPublished: {
         parameters: {
             query?: never;
-            header: {
-                "x-user-id": string;
-            };
+            header?: never;
             path: {
                 userId: string;
             };
@@ -1825,9 +1797,7 @@ export interface operations {
             query: {
                 pageable: components["schemas"]["Pageable"];
             };
-            header: {
-                "x-user-id": string;
-            };
+            header?: never;
             path: {
                 postId: number;
             };
@@ -1885,9 +1855,7 @@ export interface operations {
     deleteComment: {
         parameters: {
             query?: never;
-            header: {
-                "x-user-id": string;
-            };
+            header?: never;
             path: {
                 commentId: number;
             };

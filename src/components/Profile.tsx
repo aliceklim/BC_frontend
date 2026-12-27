@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import type { User } from '../api/client'
+import { MAX_EXPERIENCE } from '../lib/profile'
 import { plural } from '../lib/plural'
 import { fullName } from '../user/useUser'
 import { useViewer } from '../user/viewer'
 import { FollowButton } from './FollowButton'
 import { Goals } from './Goals'
-import { MAX_EXPERIENCE, ProfileForm } from './ProfileForm'
+import { ProfileForm } from './ProfileForm'
 import { Skills } from './Skills'
 
 export function Profile({ user }: { user: User & { id: string } }) {

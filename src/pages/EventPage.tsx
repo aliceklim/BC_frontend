@@ -10,10 +10,10 @@ import { useViewer } from '../user/viewer'
 export function EventPage() {
   const { eventId = '' } = useParams()
   const { viewerId } = useViewer()
-  const event = useQuery({ queryKey: ['events', 'one', eventId], queryFn: () => getEvent(viewerId, eventId) })
+  const event = useQuery({ queryKey: ['events', 'one', eventId], queryFn: () => getEvent(eventId) })
   const participants = useQuery({
     queryKey: ['events', 'participants', eventId],
-    queryFn: () => getParticipants(viewerId, eventId),
+    queryFn: () => getParticipants(eventId),
   })
 
   if (event.error) return <ErrorMessage error={event.error} onRetry={() => void event.refetch()} />
@@ -96,12 +96,11 @@ function JoinButton({ event, eventId, participants }: { event: AppEvent; eventId
 }
 
 function DeleteEvent({ eventId }: { eventId: string }) {
-  const { viewerId } = useViewer()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [isAsking, setIsAsking] = useState(false)
   const { mutate, isPending, error } = useMutation({
-    mutationFn: () => deleteEvent(viewerId, eventId),
+    mutationFn: () => deleteEvent(eventId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['events', 'list'] })
       void queryClient.invalidateQueries({ queryKey: ['events', 'joined'] })

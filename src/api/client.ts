@@ -16,10 +16,18 @@ export class ApiError extends Error {
   }
 }
 
+function csrfToken(): string {
+  return document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1] ?? ''
+}
+
 const options = {
   baseUrl: window.location.origin,
   // Looked up on every call so that tests can replace it
-  fetch: (request: Request) => globalThis.fetch(request),
+  fetch: (request: Request) => {
+    // Proves to the gateway that a change comes from this app and not from another website
+    if (request.method !== 'GET') request.headers.set('X-XSRF-TOKEN', csrfToken())
+    return globalThis.fetch(request)
+  },
 }
 const users = createClient<UserPaths>(options)
 const posts = createClient<PostPaths>(options)
@@ -47,30 +55,63 @@ function messageFrom(error: unknown, status: number): string {
     return error.message
   }
   return status >= 500
-    ? 'The backend did not answer. Check that both services are running.'
+    ? 'The backend did not answer. Check that the gateway and both services are running.'
     : `The request failed (${status}).`
 }
 
-const as = (viewerId: string) => ({ 'x-user-id': viewerId })
+export type Me = { id: string; email: string; firstName: string | null; lastName: string | null }
 
-export function getUser(viewerId: string, userId: string): Promise<User> {
-  return unwrap(users.GET('/api/v1/users/{userId}', { params: { header: as(viewerId), path: { userId } } }))
+/** The logged-in user, or null when nobody is logged in. */
+export async function getMe(): Promise<Me | null> {
+  const response = await globalThis.fetch(new Request(`${options.baseUrl}/auth/me`))
+  if (response.status === 401) return null
+  if (!response.ok) throw new ApiError(response.status, messageFrom(null, response.status))
+  return response.json()
 }
 
-export function getPublishedPosts(viewerId: string, userId: string): Promise<Post[]> {
+/** Logs out of this app and returns the address that logs out of Keycloak too. */
+export async function logOut(): Promise<string> {
+  const response = await options.fetch(new Request(`${options.baseUrl}/logout`, { method: 'POST' }))
+  if (!response.ok) throw new ApiError(response.status, messageFrom(null, response.status))
+  return response.headers.get('Location') ?? '/'
+}
+
+export type PeoplePage = UserComponents['schemas']['PageUserDto']
+
+export function getPeople(page: number): Promise<PeoplePage> {
+  return unwrap(users.GET('/api/v1/users', { params: { query: { page } } }))
+}
+
+export type Country = UserComponents['schemas']['CountryDto']
+
+export function getCountries(): Promise<Country[]> {
+  return unwrap(users.GET('/api/v1/countries'))
+}
+
+export type NewProfile = UserComponents['schemas']['CreateProfileDto']
+
+export function createProfile(profile: NewProfile): Promise<User> {
+  return unwrap(users.POST('/api/v1/users/me', { body: profile }))
+}
+
+export function getUser(userId: string): Promise<User> {
+  return unwrap(users.GET('/api/v1/users/{userId}', { params: { path: { userId } } }))
+}
+
+export function getPublishedPosts(userId: string): Promise<Post[]> {
   return unwrap(
-    posts.GET('/api/v1/posts/all/author/{userId}/published', { params: { header: as(viewerId), path: { userId } } }),
+    posts.GET('/api/v1/posts/all/author/{userId}/published', { params: { path: { userId } } }),
   )
 }
 
-export function getPost(viewerId: string, id: number): Promise<Post> {
-  return unwrap(posts.GET('/api/v1/posts/{id}', { params: { header: as(viewerId), path: { id } } }))
+export function getPost(id: number): Promise<Post> {
+  return unwrap(posts.GET('/api/v1/posts/{id}', { params: { path: { id } } }))
 }
 
-export async function getComments(viewerId: string, postId: number): Promise<Comment[]> {
+export async function getComments(postId: number): Promise<Comment[]> {
   const page = await unwrap(
     posts.GET('/api/v1/comments/{postId}', {
-      params: { header: as(viewerId), path: { postId }, query: { pageable: { page: 0, size: COMMENTS_LIMIT } } },
+      params: { path: { postId }, query: { pageable: { page: 0, size: COMMENTS_LIMIT } } },
       // Spring expects ?page=0&size=100, not a nested "pageable" object
       querySerializer: ({ pageable }) => `page=${pageable.page}&size=${pageable.size}`,
     }),
@@ -81,72 +122,67 @@ export async function getComments(viewerId: string, postId: number): Promise<Com
 export function addComment(viewerId: string, postId: number, content: string): Promise<Comment> {
   return unwrap(
     posts.POST('/api/v1/comments/new', {
-      params: { header: as(viewerId) },
-      body: { postId, content, authorId: viewerId },
+       body: { postId, content, authorId: viewerId },
     }),
   )
 }
 
 export function getDrafts(viewerId: string): Promise<Post[]> {
   return unwrap(
-    posts.GET('/api/v1/posts/drafts/users/{id}', { params: { header: as(viewerId), path: { id: viewerId } } }),
+    posts.GET('/api/v1/posts/drafts/users/{id}', { params: { path: { id: viewerId } } }),
   )
 }
 
 export function createDraft(viewerId: string, content: string): Promise<Post> {
   return unwrap(
     posts.POST('/api/v1/posts/drafts', {
-      params: { header: as(viewerId) },
-      // The backend requires an id here but replaces it with a new one
+       // The backend requires an id here but replaces it with a new one
       body: { id: 0, content, authorId: viewerId },
     }),
   )
 }
 
-export function publishPost(viewerId: string, id: number): Promise<Post> {
-  return unwrap(posts.POST('/api/v1/posts/{id}/publish', { params: { header: as(viewerId), path: { id } } }))
+export function publishPost(id: number): Promise<Post> {
+  return unwrap(posts.POST('/api/v1/posts/{id}/publish', { params: { path: { id } } }))
 }
 
 /** The backend sends this many posts per call, or fewer when there are no more. */
 export const FEED_PAGE_SIZE = 20
 
 /** Newest posts by people the viewer follows, or the ones that come after `afterPostId`. */
-export async function getFeed(viewerId: string, afterPostId?: number): Promise<FeedPost[]> {
+export async function getFeed(afterPostId?: number): Promise<FeedPost[]> {
   const feed = await unwrap(
     posts.GET('/api/v1/feed', {
-      // The API description leaves out this header, but the backend needs it
-      headers: as(viewerId),
       params: { query: { postId: afterPostId } },
     }),
   )
   return feed.dtos ?? []
 }
 
-export function follow(viewerId: string, followeeId: string): Promise<void> {
+export function follow(followeeId: string): Promise<void> {
   return checkOk(
-    users.PUT('/api/v1/users/{followeeId}/follow', { params: { header: as(viewerId), path: { followeeId } } }),
+    users.PUT('/api/v1/users/{followeeId}/follow', { params: { path: { followeeId } } }),
   )
 }
 
-export function unfollow(viewerId: string, followeeId: string): Promise<void> {
+export function unfollow(followeeId: string): Promise<void> {
   return checkOk(
-    users.DELETE('/api/v1/users/{followeeId}/follow', { params: { header: as(viewerId), path: { followeeId } } }),
+    users.DELETE('/api/v1/users/{followeeId}/follow', { params: { path: { followeeId } } }),
   )
 }
 
 export function editPost(viewerId: string, id: number, content: string): Promise<Post> {
   return unwrap(
     posts.PUT('/api/v1/posts/edit', {
-      params: { header: as(viewerId) },
-      body: { id, content, authorId: viewerId },
+       body: { id, content, authorId: viewerId },
     }),
   )
 }
 
-export function deletePost(viewerId: string, id: number): Promise<void> {
+export function deletePost(id: number): Promise<void> {
   return checkOk(
     posts.PUT('/api/v1/posts/{id}/soft-delete', {
-      params: { header: as(viewerId), path: { id } },
+      params: { path: { id } },
       // The answer has no body, so there is no JSON to read
       parseAs: 'text',
     }),
@@ -158,19 +194,17 @@ export const MAX_TEXT_LENGTH = 4096
 
 export type ProfileUpdate = UserComponents['schemas']['UpdateProfileDto']
 
-export function updateProfile(viewerId: string, profile: ProfileUpdate): Promise<User> {
-  return unwrap(users.PUT('/api/v1/users/me', { params: { header: as(viewerId) }, body: profile }))
+export function updateProfile(profile: ProfileUpdate): Promise<User> {
+  return unwrap(users.PUT('/api/v1/users/me', {  body: profile }))
 }
 
 export type AppEvent = UserComponents['schemas']['EventDto']
 export type NewEvent = Omit<AppEvent, 'id' | 'userId' | 'eventStatus' | 'relatedSkills'>
 
-// The API description leaves out the user header for events, so these calls pass it as a plain header
-
-export function getEvents(viewerId: string): Promise<AppEvent[]> {
+export function getEvents(): Promise<AppEvent[]> {
   return unwrap(
     users.GET('/api/v1/events', {
-      headers: as(viewerId), params: { query: { filter: {} } },
+      params: { query: { filter: {} } },
       // Spring expects each filter as its own parameter, and we don't filter yet
       querySerializer: () => '',
     }),
@@ -180,38 +214,37 @@ export function getEvents(viewerId: string): Promise<AppEvent[]> {
 export function getJoinedEvents(viewerId: string): Promise<AppEvent[]> {
   return unwrap(
     users.GET('/api/v1/events/users/{userId}/participated', {
-      headers: as(viewerId), params: { path: { userId: viewerId } },
+      params: { path: { userId: viewerId } },
     }),
   )
 }
 
-export function getEvent(viewerId: string, id: string): Promise<AppEvent> {
-  return unwrap(users.GET('/api/v1/events/{id}', { headers: as(viewerId), params: { path: { id } } }))
+export function getEvent(id: string): Promise<AppEvent> {
+  return unwrap(users.GET('/api/v1/events/{id}', { params: { path: { id } } }))
 }
 
-export function getParticipants(viewerId: string, eventId: string): Promise<User[]> {
+export function getParticipants(eventId: string): Promise<User[]> {
   return unwrap(
-    users.GET('/api/v1/event/{eventId}/participants', { headers: as(viewerId), params: { path: { eventId } } }),
+    users.GET('/api/v1/event/{eventId}/participants', { params: { path: { eventId } } }),
   )
 }
 
 export function createEvent(viewerId: string, event: NewEvent): Promise<AppEvent> {
   return unwrap(
     users.POST('/api/v1/events', {
-      headers: as(viewerId),
       body: { ...event, userId: viewerId, eventStatus: 'PLANNED' },
     }),
   )
 }
 
-export function deleteEvent(viewerId: string, id: string): Promise<void> {
-  return checkOk(users.DELETE('/api/v1/events/{id}', { headers: as(viewerId), params: { path: { id } } }))
+export function deleteEvent(id: string): Promise<void> {
+  return checkOk(users.DELETE('/api/v1/events/{id}', { params: { path: { id } } }))
 }
 
 export function joinEvent(viewerId: string, eventId: string): Promise<void> {
   return checkOk(
     users.POST('/api/v1/event/{eventId}/register/{userId}', {
-      headers: as(viewerId), params: { path: { eventId, userId: viewerId } },
+      params: { path: { eventId, userId: viewerId } },
       // The answer has no body, so there is no JSON to read
       parseAs: 'text',
     }),
@@ -221,7 +254,7 @@ export function joinEvent(viewerId: string, eventId: string): Promise<void> {
 export function leaveEvent(viewerId: string, eventId: string): Promise<void> {
   return checkOk(
     users.POST('/api/v1/event/{eventId}/unregister/{userId}', {
-      headers: as(viewerId), params: { path: { eventId, userId: viewerId } },
+      params: { path: { eventId, userId: viewerId } },
       parseAs: 'text',
     }),
   )
@@ -229,32 +262,29 @@ export function leaveEvent(viewerId: string, eventId: string): Promise<void> {
 
 export type Goal = UserComponents['schemas']['GoalDto']
 
-// The API description leaves out the user header for skills and goals too
-
-export function addSkill(viewerId: string, title: string): Promise<void> {
-  return checkOk(users.POST('/api/v1/skills/mine', { headers: as(viewerId), body: { title } }))
+export function addSkill(title: string): Promise<void> {
+  return checkOk(users.POST('/api/v1/skills/mine', { body: { title } }))
 }
 
-export function removeSkill(viewerId: string, skillId: string): Promise<void> {
+export function removeSkill(skillId: string): Promise<void> {
   return checkOk(
-    users.DELETE('/api/v1/skills/mine/{skillId}', { headers: as(viewerId), params: { path: { skillId } } }),
+    users.DELETE('/api/v1/skills/mine/{skillId}', { params: { path: { skillId } } }),
   )
 }
 
-export function createGoal(viewerId: string, title: string, description: string): Promise<void> {
-  return checkOk(users.POST('/api/v1/goals', { headers: as(viewerId), body: { title, description } }))
+export function createGoal(title: string, description: string): Promise<void> {
+  return checkOk(users.POST('/api/v1/goals', { body: { title, description } }))
 }
 
-export function completeGoal(viewerId: string, goalId: string): Promise<void> {
+export function completeGoal(goalId: string): Promise<void> {
   return checkOk(
-    users.PUT('/api/v1/goals/{goalId}/complete', { headers: as(viewerId), params: { path: { goalId } } }),
+    users.PUT('/api/v1/goals/{goalId}/complete', { params: { path: { goalId } } }),
   )
 }
 
-export function deleteGoal(viewerId: string, goalId: string): Promise<void> {
+export function deleteGoal(goalId: string): Promise<void> {
   return checkOk(
     users.DELETE('/api/v1/goals/{goalId}', {
-      headers: as(viewerId),
       params: { path: { goalId } },
       // The answer has no body, so there is no JSON to read
       parseAs: 'text',

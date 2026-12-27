@@ -12,10 +12,10 @@ export function PostPage() {
   const postId = Number(useParams().postId)
   const { viewerId } = useViewer()
   const navigate = useNavigate()
-  const post = useQuery({ queryKey: ['post', postId], queryFn: () => getPost(viewerId, postId) })
+  const post = useQuery({ queryKey: ['post', postId], queryFn: () => getPost(postId) })
   const comments = useQuery({
     queryKey: ['comments', postId],
-    queryFn: () => getComments(viewerId, postId),
+    queryFn: () => getComments(postId),
     select: (list) => list.toSorted((a, b) => compareDates(a.createdAt, b.createdAt)),
   })
 

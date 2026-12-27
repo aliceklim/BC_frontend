@@ -1,12 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { updateProfile, type User } from '../api/client'
+import { isComplete, toProfile } from '../lib/profile'
 import { useViewer } from '../user/viewer'
-import { Field } from './Field'
+import { ProfileFields } from './ProfileFields'
 import { ErrorMessage } from './Status'
-
-/** The backend accepts experience from 0 to 5. */
-export const MAX_EXPERIENCE = 5
 
 export function ProfileForm({ user, onClose }: { user: User; onClose: () => void }) {
   const { viewerId } = useViewer()
@@ -19,54 +17,26 @@ export function ProfileForm({ user, onClose }: { user: User; onClose: () => void
     experience: user.experience?.toString() ?? '',
   })
   const { mutate, isPending, error } = useMutation({
-    mutationFn: () =>
-      updateProfile(viewerId, {
-        name: values.name.trim(),
-        surname: values.surname.trim(),
-        aboutMe: values.aboutMe.trim(),
-        city: values.city.trim(),
-        experience: values.experience === '' ? undefined : Number(values.experience),
-      }),
+    mutationFn: () => updateProfile(toProfile(values)),
     onSuccess: (updated) => {
       queryClient.setQueryData(['user', viewerId], updated)
       onClose()
     },
   })
 
-  const field = (name: keyof typeof values) => ({
-    id: `profile-${name}`,
-    value: values[name],
-    onChange: (event: { target: { value: string } }) => setValues({ ...values, [name]: event.target.value }),
-  })
-  const isComplete = Boolean(values.name.trim() && values.surname.trim() && values.city.trim())
-
   return (
     <form
       className="fields-form"
       onSubmit={(event) => {
         event.preventDefault()
-        if (isComplete && !isPending) mutate()
+        if (isComplete(values) && !isPending) mutate()
       }}
     >
       <h1>Edit profile</h1>
-      <Field label="First name" id="profile-name">
-        <input {...field('name')} required maxLength={64} autoComplete="given-name" />
-      </Field>
-      <Field label="Last name" id="profile-surname">
-        <input {...field('surname')} required maxLength={64} autoComplete="family-name" />
-      </Field>
-      <Field label="City" id="profile-city">
-        <input {...field('city')} required maxLength={32} autoComplete="address-level2" />
-      </Field>
-      <Field label={`Experience (0 to ${MAX_EXPERIENCE})`} id="profile-experience">
-        <input {...field('experience')} type="number" min={0} max={MAX_EXPERIENCE} step={1} />
-      </Field>
-      <Field label="About me" id="profile-aboutMe">
-        <textarea {...field('aboutMe')} rows={4} maxLength={500} />
-      </Field>
+      <ProfileFields values={values} onChange={setValues} />
       {error && <ErrorMessage error={error} />}
       <div className="actions">
-        <button type="submit" disabled={!isComplete || isPending}>
+        <button type="submit" disabled={!isComplete(values) || isPending}>
           {isPending ? 'Saving…' : 'Save profile'}
         </button>
         <button type="button" className="secondary" disabled={isPending} onClick={onClose}>

@@ -1,22 +1,19 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
-const userService = 'http://localhost:8088'
-const postService = 'http://localhost:8081'
+// Everything for the backend goes through the gateway, which also handles login and logout.
+// Without changeOrigin, the gateway sees this address, so Keycloak sends the user back here.
+const gateway = { target: 'http://localhost:8080', changeOrigin: false }
 
-// The backend has no CORS setup, so the dev server forwards API calls to it.
 export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      '/api/v1/users': userService,
-      // Covers both /event and /events
-      '/api/v1/event': userService,
-      '/api/v1/skills': userService,
-      '/api/v1/goals': userService,
-      '/api/v1/posts': postService,
-      '/api/v1/comments': postService,
-      '/api/v1/feed': postService,
+      '/api': gateway,
+      '/auth': gateway,
+      '/oauth2': gateway,
+      '/login/oauth2': gateway,
+      '/logout': gateway,
     },
   },
   test: {
