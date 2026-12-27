@@ -5,6 +5,7 @@ import { plural } from '../lib/plural'
 import { fullName } from '../user/useUser'
 import { useViewer } from '../user/viewer'
 import { Avatar } from './Avatar'
+import { Badges } from './Badges'
 import { FollowButton } from './FollowButton'
 import { Goals } from './Goals'
 import { PictureForm } from './PictureForm'
@@ -46,6 +47,7 @@ export function Profile({ user }: { user: User & { id: string } }) {
         <FollowButton user={user} />
       )}
 
+      <Badges userId={user.id} isOwn={isOwn} />
       <Skills user={user} isOwn={isOwn} />
       <Goals user={user} isOwn={isOwn} />
       <Recommendations user={user} isOwn={isOwn} />

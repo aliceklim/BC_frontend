@@ -21,6 +21,14 @@ export function formatDate(value: unknown): string {
   return date ? format.format(date) : ''
 }
 
+const dayFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' })
+
+/** The date without the time. */
+export function formatDay(value: unknown): string {
+  const date = parseBackendDate(value)
+  return date ? dayFormat.format(date) : ''
+}
+
 export function compareDates(a: unknown, b: unknown): number {
   return (parseBackendDate(a)?.getTime() ?? 0) - (parseBackendDate(b)?.getTime() ?? 0)
 }

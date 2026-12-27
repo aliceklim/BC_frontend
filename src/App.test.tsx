@@ -48,7 +48,10 @@ let followers: Record<string, string[]>
 type Recommendation = { id: string; authorId: string; content: string; confirmedSkillIds: string[]; createdAt: string }
 /** By the ID of the person they are about. */
 let recommendations: Record<string, Recommendation[]>
-type Notification = { id: number; type: string; actorId: string; postId?: number; createdAt: string; read: boolean }
+type EarnedBadge = { badge: string; title: string; description: string; earnedAt: string | null }
+/** Earned badges by user ID. */
+let badges: Record<string, EarnedBadge[]>
+type Notification = { id: number; type: string; actorId?: string; badgeTitle?: string; postId?: number; createdAt: string; read: boolean }
 /** Newest first, always for the logged-in user. */
 let notifications: Notification[]
 /** Who likes what, by "posts/7" or "comments/1", the latest first. */
@@ -78,6 +81,7 @@ beforeEach(() => {
   likes = {}
   recommendations = {}
   notifications = []
+  badges = {}
   likeError = null
   feed = []
   drafts = []
@@ -158,6 +162,11 @@ beforeEach(() => {
       }
       return json({})
     }
+    if (path === '/achievements/mine') {
+      const locked = { badge: 'GOAL_GETTER', title: 'Goal Getter', description: 'Completed 5 goals', total: 2, goal: 5, earnedAt: null }
+      return json([locked, ...(badges[viewer] ?? []).map((badge) => ({ ...badge, total: 1, goal: 1 }))])
+    }
+    if (path.startsWith('/achievements/users/')) return json(badges[path.split('/')[3]] ?? [])
     if (path === '/notifications/unread-count') return json({ count: notifications.filter(({ read }) => !read).length })
     if (path === '/notifications/read') {
       const lastSeenId = Number(url.searchParams.get('lastSeenId'))
@@ -1044,4 +1053,47 @@ it('says when there are no notifications', async () => {
   renderApp('/notifications')
   expect(await screen.findByText(/^Nothing yet/)).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Notifications' })).toBeInTheDocument()
+})
+
+const firstWords = {
+  badge: 'FIRST_WORDS',
+  title: 'First Words',
+  description: 'Published the first post',
+  earnedAt: '2026-12-27T10:00:00Z',
+}
+
+it('shows your earned badges first, and your progress for the others', async () => {
+  badges = { [ALICE]: [firstWords] }
+  renderApp(`/users/${ALICE}`)
+
+  const earned = (await screen.findByText('First Words')).closest('li')!
+  expect(earned).toHaveTextContent('Earned 27 Dec 2026')
+  expect(earned.nextElementSibling).toHaveTextContent('Goal Getter')
+  expect(earned.nextElementSibling).toHaveTextContent('2 of 5')
+  expect(screen.getAllByRole('progressbar')).toHaveLength(1)
+  expect(screen.getByRole('progressbar', { name: 'Progress for Goal Getter' })).toHaveAttribute('value', '2')
+})
+
+it("shows someone else's badges without asking for progress", async () => {
+  badges = { [BOB]: [firstWords] }
+  renderApp(`/users/${BOB}`)
+
+  expect(await screen.findByText('First Words')).toBeInTheDocument()
+  expect(screen.queryByText('Goal Getter')).not.toBeInTheDocument()
+  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+  expect(requests.some((request) => request.url.pathname.endsWith('/achievements/mine'))).toBe(false)
+})
+
+it('says when someone has no badges', async () => {
+  renderApp(`/users/${BOB}`)
+  expect(await screen.findByText('No badges yet.')).toBeInTheDocument()
+})
+
+it('tells about a new badge', async () => {
+  notifications = [
+    { id: 1, type: 'BADGE_EARNED', badgeTitle: 'Storyteller', createdAt: '2026-12-27T10:00:00Z', read: false },
+  ]
+  renderApp('/notifications')
+  expect(await screen.findByText(/You earned the badge/)).toHaveTextContent('You earned the badge Storyteller')
+  expect(screen.getByRole('link', { name: 'Storyteller' })).toHaveAttribute('href', `/users/${ALICE}`)
 })

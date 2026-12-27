@@ -9,6 +9,7 @@ const services = {
   'user-service': 'http://localhost:8088/v3/api-docs',
   'post-service': 'http://localhost:8081/v3/api-docs',
   'notification-service': 'http://localhost:8083/v3/api-docs',
+  'achievement-service': 'http://localhost:8085/v3/api-docs',
 }
 
 const workDir = mkdtempSync(join(tmpdir(), 'openapi-'))

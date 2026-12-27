@@ -63,13 +63,14 @@ export interface components {
             /** Format: int64 */
             id?: number;
             /** @enum {string} */
-            type?: "POST_LIKED" | "COMMENT_LIKED" | "POST_COMMENTED" | "FOLLOWED" | "RECOMMENDED";
+            type?: "POST_LIKED" | "COMMENT_LIKED" | "POST_COMMENTED" | "FOLLOWED" | "RECOMMENDED" | "BADGE_EARNED";
             /** Format: uuid */
             actorId?: string;
             /** Format: int64 */
             postId?: number;
             /** Format: int64 */
             commentId?: number;
+            badgeTitle?: string;
             /** Format: date-time */
             createdAt?: string;
             read?: boolean;
@@ -79,10 +80,10 @@ export interface components {
             totalPages?: number;
             /** Format: int64 */
             totalElements?: number;
-            first?: boolean;
-            last?: boolean;
             /** Format: int32 */
             numberOfElements?: number;
+            first?: boolean;
+            last?: boolean;
             pageable?: components["schemas"]["PageableObject"];
             /** Format: int32 */
             size?: number;
@@ -104,8 +105,8 @@ export interface components {
             sort?: components["schemas"]["SortObject"];
         };
         SortObject: {
-            sorted?: boolean;
             unsorted?: boolean;
+            sorted?: boolean;
             empty?: boolean;
         };
         UnreadCountDto: {

@@ -78,7 +78,7 @@ function Item({ notification }: { notification: Notification }) {
   )
 }
 
-function WhatHappened({ notification: { type, postId } }: { notification: Notification }): ReactNode {
+function WhatHappened({ notification: { type, postId, badgeTitle } }: { notification: Notification }): ReactNode {
   const { viewerId } = useViewer()
   const post = `/posts/${postId}`
   switch (type) {
@@ -108,5 +108,11 @@ function WhatHappened({ notification: { type, postId } }: { notification: Notifi
       )
     case 'FOLLOWED':
       return 'started following you'
+    case 'BADGE_EARNED':
+      return (
+        <>
+          You earned the badge <Link to={`/users/${viewerId}`}>{badgeTitle}</Link>
+        </>
+      )
   }
 }

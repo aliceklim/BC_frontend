@@ -1,5 +1,9 @@
 import createClient from 'openapi-fetch'
 import type {
+  components as AchievementComponents,
+  paths as AchievementPaths,
+} from './generated/achievement-service'
+import type {
   components as NotificationComponents,
   paths as NotificationPaths,
 } from './generated/notification-service'
@@ -38,6 +42,7 @@ const options = {
 const users = createClient<UserPaths>(options)
 const posts = createClient<PostPaths>(options)
 const notifications = createClient<NotificationPaths>(options)
+const achievements = createClient<AchievementPaths>(options)
 
 const COMMENTS_LIMIT = 100
 /** The backend sends the likes of this many posts or comments per call. */
@@ -418,4 +423,17 @@ export async function getUnreadCount(): Promise<number> {
 /** Marks this notification and all older ones as read. */
 export function markNotificationsRead(lastSeenId: number): Promise<void> {
   return checkOk(notifications.PUT('/api/v1/notifications/read', { params: { query: { lastSeenId } } }))
+}
+
+/** Only your own badges have a total and a goal. Without earnedAt, you don't have the badge yet. */
+export type Badge = AchievementComponents['schemas']['EarnedBadgeDto'] &
+  Partial<AchievementComponents['schemas']['BadgeProgressDto']>
+
+export function getEarnedBadges(userId: string): Promise<Badge[]> {
+  return unwrap(achievements.GET('/api/v1/achievements/users/{userId}', { params: { path: { userId } } }))
+}
+
+/** All badges with the logged-in user's progress. */
+export function getOwnBadges(): Promise<Badge[]> {
+  return unwrap(achievements.GET('/api/v1/achievements/mine'))
 }

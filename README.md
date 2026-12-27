@@ -1,10 +1,10 @@
 # Bootcamp Social frontend
 
-React + TypeScript + Vite app for `user_service`, `post_service` and `notification_service`.
+React + TypeScript + Vite app for `user_service`, `post_service`, `notification_service` and `achievement_service`.
 
 ## Run it
 
-1. Start the login server (`infra/keycloak`), then `user_service`, `post_service`, `notification_service` and `gateway`.
+1. Start the login server (`infra/keycloak`), then `user_service`, `post_service`, `notification_service`, `achievement_service` and `gateway`.
 2. Run `npm install`, then `npm run dev`, and open http://localhost:5173.
 3. Choose **Log in** or **Sign up**. Emails arrive in the test mailbox at http://localhost:8025.
 
