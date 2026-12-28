@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { getLikes, type LikeKind } from '../api/client'
 
-/** The likes of all posts or comments on a page, loaded together. */
+/** The likes of all posts, comments or albums on a page, loaded together. */
 export function useLikes(kind: LikeKind, ids: number[]) {
   const { data, error, refetch } = useQuery({
     queryKey: ['likes', kind, ids],

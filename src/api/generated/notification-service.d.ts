@@ -63,7 +63,7 @@ export interface components {
             /** Format: int64 */
             id?: number;
             /** @enum {string} */
-            type?: "POST_LIKED" | "COMMENT_LIKED" | "POST_COMMENTED" | "FOLLOWED" | "RECOMMENDED" | "RECOMMENDATION_REQUESTED" | "RECOMMENDATION_DECLINED" | "MENTORSHIP_REQUESTED" | "MENTORSHIP_ACCEPTED" | "MENTORSHIP_DECLINED" | "BADGE_EARNED";
+            type?: "POST_LIKED" | "COMMENT_LIKED" | "ALBUM_LIKED" | "POST_COMMENTED" | "FOLLOWED" | "RECOMMENDED" | "RECOMMENDATION_REQUESTED" | "RECOMMENDATION_DECLINED" | "MENTORSHIP_REQUESTED" | "MENTORSHIP_ACCEPTED" | "MENTORSHIP_DECLINED" | "BADGE_EARNED";
             /** Format: uuid */
             actorId?: string;
             /** Format: int64 */
@@ -71,6 +71,9 @@ export interface components {
             /** Format: int64 */
             commentId?: number;
             badgeTitle?: string;
+            /** Format: int64 */
+            albumId?: number;
+            albumTitle?: string;
             /** Format: date-time */
             createdAt?: string;
             read?: boolean;
@@ -80,11 +83,11 @@ export interface components {
             totalPages?: number;
             /** Format: int64 */
             totalElements?: number;
-            pageable?: components["schemas"]["PageableObject"];
-            /** Format: int32 */
-            numberOfElements?: number;
             first?: boolean;
             last?: boolean;
+            /** Format: int32 */
+            numberOfElements?: number;
+            pageable?: components["schemas"]["PageableObject"];
             /** Format: int32 */
             size?: number;
             content?: components["schemas"]["NotificationDto"][];
@@ -94,12 +97,12 @@ export interface components {
             empty?: boolean;
         };
         PageableObject: {
+            paged?: boolean;
+            unpaged?: boolean;
             /** Format: int32 */
             pageNumber?: number;
             /** Format: int32 */
             pageSize?: number;
-            paged?: boolean;
-            unpaged?: boolean;
             /** Format: int64 */
             offset?: number;
             sort?: components["schemas"]["SortObject"];

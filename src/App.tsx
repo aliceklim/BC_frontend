@@ -5,6 +5,7 @@ import { ApiError, getMe, type Me } from './api/client'
 import { Layout } from './components/Layout'
 import { LogOutButton } from './components/LogOutButton'
 import { ErrorMessage, Loading } from './components/Status'
+import { AlbumPage } from './pages/AlbumPage'
 import { EventPage } from './pages/EventPage'
 import { EventsPage } from './pages/EventsPage'
 import { FeedPage } from './pages/FeedPage'
@@ -68,6 +69,7 @@ function LoggedInApp({ me }: { me: Me }) {
         <Route path="events/:eventId" element={<EventPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="users/:userId" element={<UserPage />} />
+        <Route path="albums/:albumId" element={<AlbumPage />} />
         <Route path="posts/:postId" element={<PostPage />} />
         <Route path="*" element={<h1>Page not found</h1>} />
       </Route>

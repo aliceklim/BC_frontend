@@ -25,7 +25,7 @@ const initialUsers: Record<string, object> = {
 }
 let users: typeof initialUsers
 type Item = { id: string; title: string; status?: string }
-const post = { id: 7, content: 'Hello world', authorId: ALICE, publishedAt: [2026, 12, 26, 21, 24], commentsId: [] }
+const post = { id: 7, content: 'Hello world', authorId: ALICE, publishedAt: [2026, 12, 26, 21, 24], commentsId: [], published: true }
 
 const event = {
   id: 'e1',
@@ -56,12 +56,16 @@ let mentorshipError: string | null
 type EarnedBadge = { badge: string; title: string; description: string; earnedAt: string | null }
 /** Earned badges by user ID. */
 let badges: Record<string, EarnedBadge[]>
-type Notification = { id: number; type: string; actorId?: string; badgeTitle?: string; postId?: number; createdAt: string; read: boolean }
+type Notification = { id: number; type: string; actorId?: string; badgeTitle?: string; postId?: number; albumId?: number; albumTitle?: string; createdAt: string; read: boolean }
 /** Newest first, always for the logged-in user. */
 let notifications: Notification[]
 /** Who likes what, by "posts/7" or "comments/1", the latest first. */
 let likes: Record<string, string[]>
 let likeError: string | null
+type Album = { id: number; title: string; description?: string; authorId: string; visibility: string; postIds: number[] }
+/** Only those that the logged-in user may see. */
+let albums: Album[]
+let albumError: string | null
 let feed: { id: number; content: string; authorId: string; publishedAt: string }[]
 let drafts: { id: number; content: string }[]
 let published: object[]
@@ -103,6 +107,8 @@ beforeEach(() => {
   mentorshipError = null
   badges = {}
   likeError = null
+  albums = []
+  albumError = null
   feed = []
   drafts = []
   published = [post]
@@ -297,6 +303,41 @@ beforeEach(() => {
       drafts = drafts.filter((item) => item.id !== id)
       published = [draft, ...published]
       return json(draft)
+    }
+    const albumDto = ({ postIds, ...album }: Album) => ({ ...album, postCount: postIds.length })
+    if (/^\/albums(\/mine\/with-post)?(\/\d+)?(\/posts(\/\d+)?)?$/.test(path)) {
+      if (request.method !== 'GET' && albumError) return json({ message: albumError }, 400)
+      const [, , second, third, fourth] = path.split('/')
+      if (second === 'mine') {
+        return json(albums.filter((item) => item.authorId === viewer && item.postIds.includes(Number(fourth))).map(({ id }) => id))
+      }
+      if (!second) {
+        if (request.method === 'GET') {
+          return json(albums.filter((item) => item.authorId === url.searchParams.get('authorId')).map(albumDto))
+        }
+        const created = { ...body, id: 50 + albums.length, authorId: viewer, postIds: [] }
+        albums = [created, ...albums]
+        return json(albumDto(created), 201)
+      }
+      const album = albums.find((item) => item.id === Number(second))
+      if (!album) return json({ message: "This album doesn't exist" }, 404)
+      const change = (values: object) => {
+        albums = albums.map((item) => (item === album ? { ...item, ...values } : item))
+      }
+      if (third) {
+        if (request.method === 'GET') {
+          return json((published as (typeof post)[]).filter(({ id }) => album.postIds.includes(id)))
+        }
+        const others = album.postIds.filter((id) => id !== Number(fourth))
+        change({ postIds: request.method === 'PUT' ? [Number(fourth), ...others] : others })
+        return new Response(null, { status: 204 })
+      }
+      if (request.method === 'DELETE') {
+        albums = albums.filter((item) => item !== album)
+        return new Response(null, { status: 204 })
+      }
+      if (request.method === 'PUT') change(body)
+      return json(albumDto(albums.find((item) => item.id === album.id)!))
     }
     const likesDto = (kind: string, id: number) => {
       const all = likes[`${kind}/${id}`] ?? []
@@ -1308,4 +1349,114 @@ it('does not offer to ask someone who already recommended you', async () => {
   renderApp(`/users/${BOB}`)
   expect(await screen.findByRole('button', { name: 'Write a recommendation' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Ask for a recommendation' })).not.toBeInTheDocument()
+})
+
+const kafkaAlbum = (authorId = ALICE): Album => ({
+  id: 5,
+  title: 'Kafka',
+  description: 'All about queues',
+  authorId,
+  visibility: 'ALL_USERS',
+  postIds: [7],
+})
+
+it('creates an album on your own profile', async () => {
+  const user = userEvent.setup()
+  renderApp(`/users/${ALICE}`)
+  await user.click(await screen.findByRole('button', { name: 'Create album' }))
+  expect(screen.getByRole('button', { name: 'Save album' })).toBeDisabled()
+  await user.type(screen.getByLabelText('Album title'), ' Travel ')
+  await user.selectOptions(screen.getByLabelText('Who can see it'), 'Only my followers')
+  await user.click(screen.getByRole('button', { name: 'Save album' }))
+
+  const card = await screen.findByRole('link', { name: /Travel/ })
+  expect(card).toHaveAttribute('href', '/albums/50')
+  expect(card).toHaveTextContent('0 posts · Only my followers')
+  expect(albums[0]).toMatchObject({ title: 'Travel', visibility: 'ONLY_SUBSCRIBERS' })
+  expect(screen.queryByLabelText('Album title')).not.toBeInTheDocument()
+})
+
+it('keeps the form open and says why an album was not saved', async () => {
+  albumError = 'You can have at most 100 albums'
+  const user = userEvent.setup()
+  renderApp(`/users/${ALICE}`)
+  await user.click(await screen.findByRole('button', { name: 'Create album' }))
+  await user.type(screen.getByLabelText('Album title'), 'Travel')
+  await user.click(screen.getByRole('button', { name: 'Save album' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('You can have at most 100 albums')
+  expect(screen.getByLabelText('Album title')).toHaveValue('Travel')
+})
+
+it("shows someone else's album with its posts and likes it, without edit buttons", async () => {
+  albums = [kafkaAlbum()]
+  const user = userEvent.setup()
+  renderApp(`/users/${ALICE}`, BOB)
+  await user.click(await screen.findByRole('link', { name: /Kafka/ }))
+
+  expect(await screen.findByRole('heading', { name: 'Kafka' })).toBeInTheDocument()
+  expect(screen.getByText('All about queues')).toBeInTheDocument()
+  expect(await screen.findByRole('link', { name: /Hello world/ })).toHaveAttribute('href', '/posts/7')
+  expect(screen.queryByRole('button', { name: /Edit|Delete|Create album/ })).not.toBeInTheDocument()
+
+  await user.click(await screen.findByRole('button', { name: 'Like album: Kafka' }))
+  expect(await screen.findByText('Liked by you')).toBeInTheDocument()
+  expect(likes).toEqual({ 'albums/5': [BOB] })
+})
+
+it('changes and deletes your own album', async () => {
+  albums = [kafkaAlbum()]
+  const user = userEvent.setup()
+  renderApp('/albums/5')
+  await user.click(await screen.findByRole('button', { name: 'Edit' }))
+  expect(screen.getByLabelText('Description (optional)')).toHaveValue('All about queues')
+  await user.clear(screen.getByLabelText('Album title'))
+  await user.type(screen.getByLabelText('Album title'), 'Queues')
+  await user.click(screen.getByRole('button', { name: 'Save album' }))
+  expect(await screen.findByRole('heading', { name: 'Queues' })).toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Delete' }))
+  expect(screen.getByRole('group', { name: 'Delete album' })).toHaveTextContent('Your posts stay.')
+  await user.click(screen.getByRole('button', { name: 'Yes, delete' }))
+  expect(await screen.findByText('No albums yet.')).toBeInTheDocument()
+  expect(albums).toEqual([])
+})
+
+it('says when an album is hidden or gone', async () => {
+  renderApp('/albums/5')
+  expect(await screen.findByRole('alert')).toHaveTextContent("This album doesn't exist")
+})
+
+it('puts your own post in an album and takes it out', async () => {
+  albums = [{ ...kafkaAlbum(), postIds: [] }]
+  const user = userEvent.setup()
+  renderApp('/posts/7')
+  const box = await screen.findByRole('checkbox', { name: 'Kafka' })
+  expect(box).not.toBeChecked()
+
+  await user.click(box)
+  await waitFor(() => expect(box).toBeChecked())
+  expect(albums[0].postIds).toEqual([7])
+
+  await waitFor(() => expect(box).toBeEnabled())
+  await user.click(box)
+  await waitFor(() => expect(box).not.toBeChecked())
+  expect(albums[0].postIds).toEqual([])
+})
+
+it("does not offer albums on someone else's post", async () => {
+  albums = [kafkaAlbum(BOB)]
+  renderApp('/posts/7', BOB)
+  await screen.findByRole('button', { name: 'Like post: Hello world' })
+  expect(screen.queryByText('In your albums')).not.toBeInTheDocument()
+})
+
+it('tells you who liked your album', async () => {
+  notifications = [
+    { id: 1, type: 'ALBUM_LIKED', actorId: BOB, albumId: 5, albumTitle: 'Kafka', createdAt: '2026-12-28T10:00:00Z', read: false },
+  ]
+  renderApp('/notifications')
+  const link = await screen.findByRole('link', { name: 'Kafka' })
+  expect(link).toHaveAttribute('href', '/albums/5')
+  expect(link.closest('li')).toHaveTextContent('liked your album Kafka')
 })

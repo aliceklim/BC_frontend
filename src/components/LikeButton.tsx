@@ -5,6 +5,8 @@ import { useViewer } from '../user/viewer'
 import { ErrorMessage } from './Status'
 import { UserName } from './UserName'
 
+const NAMES: Record<LikeKind, string> = { posts: 'post', comments: 'comment', albums: 'album' }
+
 type Props = { kind: LikeKind; /** What is liked, for screen readers. */ text?: string; likes?: Likes }
 
 /** A like button with the number of likes and the latest people. Shows nothing until the likes are loaded. */
@@ -28,7 +30,7 @@ export function LikeButton({ kind, text, likes }: Props) {
         type="button"
         className="secondary like"
         aria-pressed={likes.likedByMe}
-        aria-label={`Like ${kind === 'posts' ? 'post' : 'comment'}: ${text}`}
+        aria-label={`Like ${NAMES[kind]}: ${text}`}
         disabled={isPending}
         onClick={() => mutate(likes)}
       >

@@ -15,7 +15,7 @@ export type Post = PostComponents['schemas']['PostDto']
 export type FeedPost = PostComponents['schemas']['RedisPostDto']
 export type Comment = PostComponents['schemas']['CommentDto']
 export type Likes = PostComponents['schemas']['LikesDto']
-export type LikeKind = 'posts' | 'comments'
+export type LikeKind = 'posts' | 'comments' | 'albums'
 
 export class ApiError extends Error {
   readonly status: number
@@ -45,7 +45,7 @@ const notifications = createClient<NotificationPaths>(options)
 const achievements = createClient<AchievementPaths>(options)
 
 const COMMENTS_LIMIT = 100
-/** The backend sends the likes of this many posts or comments per call. */
+/** The backend sends the likes of this many posts, comments or albums per call. */
 const LIKES_LIMIT = 100
 
 type Result<T> = { data?: T; error?: unknown; response: Response }
@@ -163,25 +163,33 @@ export async function getLikes(kind: LikeKind, ids: number[]): Promise<Likes[]> 
   const calls: Promise<Likes[]>[] = []
   for (let start = 0; start < ids.length; start += LIKES_LIMIT) {
     const params = { query: { ids: ids.slice(start, start + LIKES_LIMIT) } }
-    calls.push(
-      unwrap(
-        kind === 'posts' ? posts.GET('/api/v1/posts/likes', { params }) : posts.GET('/api/v1/comments/likes', { params }),
-      ),
-    )
+    calls.push(unwrap(posts.GET(`/api/v1/${kind}/likes`, { params })))
   }
   return (await Promise.all(calls)).flat()
 }
 
 /** Adds or removes the like of the logged-in user and returns the new likes. */
 export function setLiked(kind: LikeKind, id: number, liked: boolean): Promise<Likes> {
-  if (kind === 'posts') {
-    const path = { params: { path: { postId: id } } }
-    return unwrap(liked ? posts.PUT('/api/v1/posts/{postId}/like', path) : posts.DELETE('/api/v1/posts/{postId}/like', path))
+  switch (kind) {
+    case 'posts': {
+      const path = { params: { path: { postId: id } } }
+      return unwrap(liked ? posts.PUT('/api/v1/posts/{postId}/like', path) : posts.DELETE('/api/v1/posts/{postId}/like', path))
+    }
+    case 'comments': {
+      const path = { params: { path: { commentId: id } } }
+      return unwrap(
+        liked
+          ? posts.PUT('/api/v1/comments/{commentId}/like', path)
+          : posts.DELETE('/api/v1/comments/{commentId}/like', path),
+      )
+    }
+    case 'albums': {
+      const path = { params: { path: { albumId: id } } }
+      return unwrap(
+        liked ? posts.PUT('/api/v1/albums/{albumId}/like', path) : posts.DELETE('/api/v1/albums/{albumId}/like', path),
+      )
+    }
   }
-  const path = { params: { path: { commentId: id } } }
-  return unwrap(
-    liked ? posts.PUT('/api/v1/comments/{commentId}/like', path) : posts.DELETE('/api/v1/comments/{commentId}/like', path),
-  )
 }
 
 export function getDrafts(viewerId: string): Promise<Post[]> {
@@ -460,6 +468,51 @@ export function endMentorship(role: MentorshipRole, userId: string): Promise<voi
     role === 'mentors'
       ? users.DELETE('/api/v1/users/me/mentors/{mentorId}', { params: { path: { mentorId: userId } } })
       : users.DELETE('/api/v1/users/me/mentees/{menteeId}', { params: { path: { menteeId: userId } } }),
+  )
+}
+
+type AlbumDto = PostComponents['schemas']['AlbumDto']
+/** The backend always sends everything except the description. */
+export type Album = Required<Omit<AlbumDto, 'description'>> & { description?: string | null }
+export type AlbumValues = PostComponents['schemas']['SaveAlbumDto']
+
+/** The albums of this author that the logged-in user may see, the newest first. */
+export function getAlbums(authorId: string): Promise<Album[]> {
+  return unwrap(posts.GET('/api/v1/albums', { params: { query: { authorId } } })) as Promise<Album[]>
+}
+
+export function getAlbum(albumId: number): Promise<Album> {
+  return unwrap(posts.GET('/api/v1/albums/{albumId}', { params: { path: { albumId } } })) as Promise<Album>
+}
+
+export function getAlbumPosts(albumId: number): Promise<Post[]> {
+  return unwrap(posts.GET('/api/v1/albums/{albumId}/posts', { params: { path: { albumId } } }))
+}
+
+export function createAlbum(values: AlbumValues): Promise<Album> {
+  return unwrap(posts.POST('/api/v1/albums', { body: values })) as Promise<Album>
+}
+
+export function updateAlbum(albumId: number, values: AlbumValues): Promise<Album> {
+  return unwrap(posts.PUT('/api/v1/albums/{albumId}', { params: { path: { albumId } }, body: values })) as Promise<Album>
+}
+
+/** The posts in it stay. */
+export function deleteAlbum(albumId: number): Promise<void> {
+  return checkOk(posts.DELETE('/api/v1/albums/{albumId}', { params: { path: { albumId } } }))
+}
+
+export function getOwnAlbumIdsWithPost(postId: number): Promise<number[]> {
+  return unwrap(posts.GET('/api/v1/albums/mine/with-post/{postId}', { params: { path: { postId } } }))
+}
+
+/** Adds the post to the album or takes it out. */
+export function setInAlbum(albumId: number, postId: number, isIn: boolean): Promise<void> {
+  const params = { path: { albumId, postId } }
+  return checkOk(
+    isIn
+      ? posts.PUT('/api/v1/albums/{albumId}/posts/{postId}', { params })
+      : posts.DELETE('/api/v1/albums/{albumId}/posts/{postId}', { params }),
   )
 }
 

@@ -12,6 +12,8 @@ export function FollowButton({ user }: { user: User & { id: string } }) {
     mutationFn: () => (isFollowing ? unfollow(user.id) : follow(user.id)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['posts', 'feed', viewerId] })
+      // Some albums are only for followers
+      void queryClient.invalidateQueries({ queryKey: ['albums', 'author', user.id] })
       // Both profiles show follower numbers. The button stays disabled until they are up to date.
       return queryClient.invalidateQueries({ queryKey: ['user'] })
     },

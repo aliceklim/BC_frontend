@@ -86,17 +86,21 @@ function EditForm({ kind, id, text: oldText, onSave, onClose }: EditFormProps) {
 }
 
 type DeleteQuestionProps = {
-  kind: Props['kind'] | 'recommendation' | 'picture'
+  kind: Props['kind'] | 'recommendation' | 'picture' | 'album'
+  /** What the person should know before they answer. */
+  note?: string
   onDelete: () => Promise<unknown>
   onClose: () => void
 }
 
-export function DeleteQuestion({ kind, onDelete, onClose }: DeleteQuestionProps) {
+export function DeleteQuestion({ kind, note, onDelete, onClose }: DeleteQuestionProps) {
   const { mutate, isPending, error } = useMutation({ mutationFn: onDelete })
 
   return (
     <div className="question" role="group" aria-label={`Delete ${kind}`}>
-      <p>Delete this {kind}? You can’t undo this{kind === 'post' && ' in the app'}.</p>
+      <p>
+        Delete this {kind}? {note} You can’t undo this{kind === 'post' && ' in the app'}.
+      </p>
       {error && <ErrorMessage error={error} />}
       <div className="actions">
         <button type="button" className="danger" disabled={isPending} onClick={() => mutate()}>

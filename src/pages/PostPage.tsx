@@ -6,6 +6,7 @@ import { CommentForm } from '../components/CommentForm'
 import { LikeButton } from '../components/LikeButton'
 import { OwnCommentActions } from '../components/OwnCommentActions'
 import { OwnPostActions } from '../components/OwnPostActions'
+import { PostAlbums } from '../components/PostAlbums'
 import { ErrorMessage, Loading } from '../components/Status'
 import { UserName } from '../components/UserName'
 import { compareDates, formatDate } from '../lib/dates'
@@ -56,6 +57,7 @@ export function PostPage() {
         ) : (
           content
         )}
+        {post.data.authorId === viewerId && post.data.published && <PostAlbums key={`albums-${postId}`} postId={postId} />}
         <LikeButton key={postId} kind="posts" text={post.data.content} likes={postLikes.likesOf(postId)} />
       </article>
       {likes.error && <ErrorMessage error={likes.error} onRetry={() => void likes.refetch()} />}

@@ -78,7 +78,7 @@ function Item({ notification }: { notification: Notification }) {
   )
 }
 
-function WhatHappened({ notification: { type, postId, badgeTitle } }: { notification: Notification }): ReactNode {
+function WhatHappened({ notification: { type, postId, badgeTitle, albumId, albumTitle } }: { notification: Notification }): ReactNode {
   const { viewerId } = useViewer()
   const post = `/posts/${postId}`
   switch (type) {
@@ -92,6 +92,12 @@ function WhatHappened({ notification: { type, postId, badgeTitle } }: { notifica
       return (
         <>
           liked <Link to={post}>your comment</Link>
+        </>
+      )
+    case 'ALBUM_LIKED':
+      return (
+        <>
+          liked your album <Link to={`/albums/${albumId}`}>{albumTitle}</Link>
         </>
       )
     case 'POST_COMMENTED':
