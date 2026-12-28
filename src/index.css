@@ -185,6 +185,102 @@ button:disabled {
   outline-offset: 2px;
 }
 
+.pictures {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.5rem 0;
+}
+
+.pictures img {
+  display: block;
+  max-width: 100%;
+  max-height: 28rem;
+  border-radius: 0.375rem;
+}
+
+/* Two columns. The first of three pictures gets a row of its own. */
+.pictures:has(> :nth-child(2)) {
+  grid-template-columns: 1fr 1fr;
+}
+
+.pictures:has(> :nth-child(2)) img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.pictures > :first-child:nth-last-child(3) {
+  grid-column: 1 / -1;
+}
+
+.pictures > :first-child:nth-last-child(3),
+.pictures > :first-child:nth-last-child(3) img {
+  aspect-ratio: 2 / 1;
+}
+
+.pictures > button {
+  justify-self: start;
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.pictures:has(> :nth-child(2)) > button {
+  justify-self: stretch;
+}
+
+.picture-choice {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+
+.picture-choice ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.picture-choice li {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.picture-choice img {
+  width: 7rem;
+  height: 7rem;
+  border-radius: 0.375rem;
+  object-fit: cover;
+}
+
+.full-picture {
+  max-width: 100vw;
+  max-height: 100dvh;
+  padding: 0.75rem;
+  border: none;
+  border-radius: 0.5rem;
+  color: var(--text);
+  background: var(--background);
+}
+
+.full-picture::backdrop {
+  background: rgb(0 0 0 / 80%);
+}
+
+.full-picture img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100dvh - 7rem);
+  margin: 0 auto 0.75rem;
+}
+
+.full-picture .actions {
+  justify-content: center;
+}
+
 .hidden-note {
   margin: 0.5rem 0;
   padding-left: 0.75rem;

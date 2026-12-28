@@ -1,12 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
-import {
-  deleteOwnPicture,
-  MAX_PICTURE_SIZE,
-  PICTURE_TYPES,
-  saveOwnPicture,
-  type User,
-} from '../api/client'
+import { deleteOwnPicture, saveOwnPicture, type User } from '../api/client'
+import { PICTURE_TYPES, pictureProblem } from '../lib/pictures'
 import { DeleteQuestion } from './OwnTextActions'
 import { ErrorMessage } from './Status'
 
@@ -22,8 +17,8 @@ export function PictureForm({ user }: { user: User & { id: string } }) {
     ])
   const { mutate, isPending, error } = useMutation({
     mutationFn: async (file: File) => {
-      if (!PICTURE_TYPES.includes(file.type)) throw new Error('Choose a JPG or PNG picture.')
-      if (file.size > MAX_PICTURE_SIZE) throw new Error('A picture can be at most 5 MB.')
+      const problem = pictureProblem(file)
+      if (problem) throw new Error(problem)
       await saveOwnPicture(file)
     },
     onSuccess: refresh,

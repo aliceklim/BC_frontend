@@ -527,18 +527,33 @@ export function setInAlbum(albumId: number, postId: number, isIn: boolean): Prom
   )
 }
 
-export const PICTURE_TYPES = ['image/jpeg', 'image/png']
-export const MAX_PICTURE_SIZE = 5 * 1024 * 1024
-
 export function pictureAddress(userId: string, pictureId: string, size: 'SMALL' | 'LARGE'): string {
   return `/api/v1/users/${userId}/pictures/${pictureId}?size=${size}`
 }
 
+export function saveOwnPicture(file: File): Promise<void> {
+  return sendFile('PUT', '/api/v1/users/me/picture', file)
+}
+
+export function postPictureAddress(postId: number, pictureId: string, size: 'SMALL' | 'LARGE'): string {
+  return `/api/v1/posts/${postId}/pictures/${pictureId}?size=${size}`
+}
+
+export function addPostPicture(postId: number, file: File): Promise<void> {
+  return sendFile('POST', `/api/v1/posts/${postId}/pictures`, file)
+}
+
+export function deletePostPicture(postId: number, pictureId: string): Promise<void> {
+  return checkOk(
+    posts.DELETE('/api/v1/posts/{postId}/pictures/{pictureId}', { params: { path: { postId, pictureId } } }),
+  )
+}
+
 /** Sends the file itself as the request body. */
-export async function saveOwnPicture(file: File): Promise<void> {
+async function sendFile(method: 'PUT' | 'POST', path: string, file: File): Promise<void> {
   const response = await options.fetch(
-    new Request(`${options.baseUrl}/api/v1/users/me/picture`, {
-      method: 'PUT',
+    new Request(options.baseUrl + path, {
+      method,
       headers: { 'Content-Type': file.type },
       body: file,
     }),

@@ -66,7 +66,7 @@ type Album = { id: number; title: string; description?: string; authorId: string
 /** Only those that the logged-in user may see. */
 let albums: Album[]
 let albumError: string | null
-let feed: { id: number; content: string; authorId: string; publishedAt: string }[]
+let feed: { id: number; content: string; authorId: string; publishedAt: string; pictureIds?: string[] }[]
 let drafts: { id: number; content: string }[]
 let published: object[]
 let publishError: string | null
@@ -119,6 +119,12 @@ beforeEach(() => {
   joinError = null
   peoplePageSize = 20
   pictureError = null
+  // jsdom has neither of these
+  URL.createObjectURL = () => 'blob:preview'
+  URL.revokeObjectURL = () => {}
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.open = true
+  }
   session = null
   document.cookie = 'XSRF-TOKEN=csrf-value'
   vi.mocked(openPage).mockReset()
@@ -131,6 +137,21 @@ beforeEach(() => {
       const { pictureId: _, ...rest } = users[session.id] as { pictureId?: string }
       users[session.id] = request.method === 'PUT' ? { ...rest, pictureId: `p${requests.length}` } : rest
       return new Response(null, { status: 204 })
+    }
+    const postPicture = url.pathname.match(/^\/api\/v1\/posts\/(\d+)\/pictures(?:\/(.+))?$/)
+    if (postPicture) {
+      requests.push({ method: request.method, url, csrf: request.headers.get('X-XSRF-TOKEN'), body: text })
+      if (pictureError && text === pictureError) return json({ message: 'Storage is down' }, 503)
+      type WithPictures = { id: number; pictureIds?: string[] }
+      const change = <T,>(list: T[]) =>
+        list.map((item) => {
+          const { id, pictureIds = [] } = item as WithPictures
+          if (id !== Number(postPicture[1])) return item
+          return { ...item, pictureIds: text ? [...pictureIds, text] : pictureIds.filter((other) => other !== postPicture[2]) }
+        })
+      drafts = change(drafts)
+      published = change(published)
+      return text ? json('new-id') : new Response(null, { status: 204 })
     }
     const body = text ? JSON.parse(text) : null
     requests.push({ method: request.method, url, csrf: request.headers.get('X-XSRF-TOKEN'), body })
@@ -1588,4 +1609,92 @@ it('tells authors why nobody else sees their post or comment', async () => {
   await user.click(await screen.findByRole('link', { name: /Only you can see this post/ }))
   expect(await screen.findByText(/^Only you can see this post, because it has a forbidden word/)).toBeInTheDocument()
   expect((await screen.findByText(/^Only you can see this comment/)).closest('li')).toHaveTextContent('Bad comment')
+})
+
+const picture = (name: string, type = 'image/png') => new File([name], `${name}.png`, { type })
+const pictureCalls = () =>
+  requests.filter((request) => request.url.pathname.includes('/pictures')).map(({ method, body }) => `${method} ${body}`)
+const postPictures = (size: string) =>
+  pictures().filter((address) => address?.includes('/posts/') && address.endsWith(size)).map((address) => address!.match(/pictures\/(.+)\?/)![1])
+
+it('publishes a post with the chosen pictures in order', async () => {
+  const user = userEvent.setup()
+  renderApp(`/users/${ALICE}`, ALICE)
+  await user.type(await screen.findByLabelText('Write a post'), 'My trip')
+  await user.upload(screen.getByLabelText('Picture files'), [picture('one'), picture('two'), picture('three')])
+  await user.click(screen.getByRole('button', { name: 'Remove picture 2' }))
+  expect(within(screen.getByRole('list', { name: 'Chosen pictures' })).getAllByRole('img').map((image) => image.getAttribute('alt'))).toEqual(['one.png', 'three.png'])
+
+  await user.click(screen.getByRole('button', { name: 'Publish' }))
+  expect(await screen.findByRole('link', { name: /My trip/ })).toBeInTheDocument()
+  expect(postPictures('SMALL')).toEqual(['one', 'three'])
+  expect(pictureCalls()).toEqual(['POST one', 'POST three'])
+  expect(postCalls().at(-1)).toBe('/posts/20/publish')
+  expect(screen.queryByRole('list', { name: 'Chosen pictures' })).not.toBeInTheDocument()
+})
+
+it('refuses wrong files and more than four pictures', async () => {
+  const user = userEvent.setup({ applyAccept: false })
+  renderApp(`/users/${ALICE}`, ALICE)
+  const input = await screen.findByLabelText('Picture files')
+  await user.upload(input, picture('film', 'video/mp4'))
+  expect(screen.getByText('Choose a JPG or PNG picture.')).toBeInTheDocument()
+
+  await user.upload(input, ['1', '2', '3', '4', '5'].map((name) => picture(name)))
+  expect(screen.getByText('A post can have at most 4 pictures.')).toBeInTheDocument()
+  expect(screen.getAllByRole('button', { name: /^Remove picture/ })).toHaveLength(4)
+  expect(screen.getByRole('button', { name: 'Add pictures' })).toBeDisabled()
+})
+
+it('keeps the post as a draft when a picture fails', async () => {
+  pictureError = 'two'
+  const user = userEvent.setup()
+  renderApp(`/users/${ALICE}`, ALICE)
+  await user.type(await screen.findByLabelText('Write a post'), 'My trip')
+  await user.upload(screen.getByLabelText('Picture files'), [picture('one'), picture('two')])
+  await user.click(screen.getByRole('button', { name: 'Publish' }))
+
+  expect(await screen.findByText(/saved as a draft but not all pictures could be added: Storage is down/)).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Publish draft' })).toBeInTheDocument()
+  expect(postPictures('SMALL')).toEqual(['one'])
+  expect(postCalls().some((path) => path.endsWith('/publish'))).toBe(false)
+})
+
+it('changes the pictures of a post only when it is saved', async () => {
+  published = [{ ...post, pictureIds: ['a', 'b'] }]
+  const user = userEvent.setup()
+  renderApp('/posts/7', ALICE)
+  await user.click(await screen.findByRole('button', { name: 'Edit' }))
+  await user.click(screen.getByRole('button', { name: 'Remove picture 1' }))
+  await user.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(postPictures('SMALL')).toEqual(['a', 'b'])
+  expect(pictureCalls()).toEqual([])
+
+  await user.click(screen.getByRole('button', { name: 'Edit' }))
+  await user.click(screen.getByRole('button', { name: 'Remove picture 1' }))
+  await user.upload(screen.getByLabelText('Picture files'), [picture('c'), picture('d')])
+  pictureError = 'd'
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByText('Storage is down')).toBeInTheDocument()
+
+  // The second try sends only what is still missing
+  pictureError = null
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  await screen.findByRole('button', { name: 'Edit' })
+  expect(postPictures('SMALL')).toEqual(['b', 'c', 'd'])
+  expect(pictureCalls()).toEqual(['DELETE ', 'POST c', 'POST d', 'POST d'])
+})
+
+it('shows pictures in the feed and opens them in full size on the post page', async () => {
+  published = [{ ...post, pictureIds: ['a', 'b'] }]
+  feed = [{ id: 7, content: 'Hello world', authorId: ALICE, publishedAt: '2026-12-26T21:24:51', pictureIds: ['a', 'b'] }, ...feedPosts(1)]
+  const user = userEvent.setup()
+  renderApp('/feed', BOB)
+  await user.click(await screen.findByRole('link', { name: 'Open post with pictures: Hello world' }))
+  await user.click(await screen.findByRole('button', { name: 'Open picture 2 of 2' }))
+  expect(postPictures('LARGE')).toEqual(['b'])
+  await user.click(screen.getByRole('button', { name: 'Next' }))
+  expect(postPictures('LARGE')).toEqual(['a'])
+  await user.click(screen.getByRole('button', { name: 'Close' }))
+  expect(postPictures('LARGE')).toEqual([])
 })

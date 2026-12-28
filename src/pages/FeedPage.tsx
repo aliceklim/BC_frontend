@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { FEED_PAGE_SIZE, getFeed, type FeedPost } from '../api/client'
 import { CommentLink } from '../components/CommentLink'
 import { LikeButton } from '../components/LikeButton'
+import { PostPictures } from '../components/PostPictures'
 import { ErrorMessage, Loading } from '../components/Status'
 import { UserName } from '../components/UserName'
 import { formatDate } from '../lib/dates'
@@ -38,6 +39,11 @@ export function FeedPage() {
               {post.authorId && <UserName userId={post.authorId} />} · {formatDate(post.publishedAt)}
             </span>
             <p className="content">{post.content}</p>
+            {post.pictureIds && post.pictureIds.length > 0 && (
+              <Link to={`/posts/${post.id}`} aria-label={`Open post with pictures: ${post.content}`}>
+                <PostPictures postId={post.id} ids={post.pictureIds} />
+              </Link>
+            )}
             <LikeButton kind="posts" text={post.content} likes={likes.likesOf(post.id)}>
               <CommentLink post={post} count={commentCountOf(post.id)} />
             </LikeButton>

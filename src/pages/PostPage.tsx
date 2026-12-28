@@ -8,6 +8,7 @@ import { LikeButton } from '../components/LikeButton'
 import { OwnCommentActions } from '../components/OwnCommentActions'
 import { OwnPostActions } from '../components/OwnPostActions'
 import { PostAlbums } from '../components/PostAlbums'
+import { PostGallery } from '../components/PostPictures'
 import { ErrorMessage, Loading } from '../components/Status'
 import { UserName } from '../components/UserName'
 import { compareDates, formatDate } from '../lib/dates'
@@ -44,6 +45,7 @@ export function PostPage() {
   const content = (
     <>
       <h1 className="content">{post.data.content}</h1>
+      <PostGallery key={postId} postId={postId} ids={post.data.pictureIds} />
       {post.data.hidden && <HiddenNote kind="post" />}
     </>
   )

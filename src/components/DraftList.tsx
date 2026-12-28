@@ -4,6 +4,7 @@ import { formatDate } from '../lib/dates'
 import { useViewer } from '../user/viewer'
 import { HiddenNote } from './HiddenNote'
 import { OwnPostActions } from './OwnPostActions'
+import { PostPictures } from './PostPictures'
 import { ErrorMessage } from './Status'
 
 function Draft({ draft }: { draft: Post }) {
@@ -23,6 +24,7 @@ function Draft({ draft }: { draft: Post }) {
         }
       >
         <p className="content">{draft.content}</p>
+        <PostPictures postId={draft.id} ids={draft.pictureIds} />
         {draft.hidden && <HiddenNote kind="draft" />}
         <span className="muted">Saved {formatDate(draft.createdAt)}</span>
         {error && <ErrorMessage error={error} />}

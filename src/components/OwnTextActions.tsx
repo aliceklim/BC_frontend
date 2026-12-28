@@ -11,18 +11,24 @@ type Props = {
   children: ReactNode
   /** More buttons, shown before Edit and Delete. */
   actions?: ReactNode
+  /** More fields of the edit form. */
+  editMore?: (isSaving: boolean) => ReactNode
+  /** True when something was changed in those fields. */
+  hasMoreChanges?: boolean
+  onCancel?: () => void
   onSave: (text: string) => Promise<unknown>
   onDelete: () => Promise<unknown>
 }
 
 /** Shows a post or comment and lets its author edit or delete it. */
-export function OwnTextActions({ kind, id, text, children, actions, onSave, onDelete }: Props) {
+export function OwnTextActions(props: Props) {
+  const { kind, id, text, children, actions, onDelete } = props
   const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view')
   const backToView = () => setMode('view')
   // A page can have many comments, so screen readers need to know which one a button belongs to
   const label = (action: string) => (kind === 'comment' ? `${action} comment: ${text}` : undefined)
 
-  if (mode === 'edit') return <EditForm kind={kind} id={id} text={text} onSave={onSave} onClose={backToView} />
+  if (mode === 'edit') return <EditForm key={id} {...props} onClose={backToView} />
   return (
     <>
       {children}
@@ -43,9 +49,9 @@ export function OwnTextActions({ kind, id, text, children, actions, onSave, onDe
   )
 }
 
-type EditFormProps = Pick<Props, 'kind' | 'id' | 'text' | 'onSave'> & { onClose: () => void }
+type EditFormProps = Omit<Props, 'children'> & { onClose: () => void }
 
-function EditForm({ kind, id, text: oldText, onSave, onClose }: EditFormProps) {
+function EditForm({ kind, id, text: oldText, editMore, hasMoreChanges, onCancel, onSave, onClose }: EditFormProps) {
   const [text, setText] = useState(oldText)
   const content = text.trim()
   const { mutate, isPending, error } = useMutation({ mutationFn: () => onSave(content), onSuccess: onClose })
@@ -56,7 +62,7 @@ function EditForm({ kind, id, text: oldText, onSave, onClose }: EditFormProps) {
       className="text-form"
       onSubmit={(event) => {
         event.preventDefault()
-        if (content === oldText) onClose()
+        if (content === oldText && !hasMoreChanges) onClose()
         else if (content && !isPending) mutate()
       }}
     >
@@ -72,12 +78,21 @@ function EditForm({ kind, id, text: oldText, onSave, onClose }: EditFormProps) {
         disabled={isPending}
         onChange={(event) => setText(event.target.value)}
       />
+      {editMore?.(isPending)}
       {error && <ErrorMessage error={error} />}
       <div className="actions">
         <button type="submit" disabled={!content || isPending}>
           {isPending ? 'Saving…' : 'Save'}
         </button>
-        <button type="button" className="secondary" disabled={isPending} onClick={onClose}>
+        <button
+          type="button"
+          className="secondary"
+          disabled={isPending}
+          onClick={() => {
+            onCancel?.()
+            onClose()
+          }}
+        >
           Cancel
         </button>
       </div>
