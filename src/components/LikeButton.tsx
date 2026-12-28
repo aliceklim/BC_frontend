@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Fragment } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { setLiked, type LikeKind, type Likes } from '../api/client'
 import { useViewer } from '../user/viewer'
 import { ErrorMessage } from './Status'
@@ -7,10 +7,10 @@ import { UserName } from './UserName'
 
 const NAMES: Record<LikeKind, string> = { posts: 'post', comments: 'comment', albums: 'album' }
 
-type Props = { kind: LikeKind; /** What is liked, for screen readers. */ text?: string; likes?: Likes }
+type Props = { kind: LikeKind; /** What is liked, for screen readers. */ text?: string; likes?: Likes; /** More buttons, shown next to this one. */ children?: ReactNode }
 
-/** A like button with the number of likes and the latest people. Shows nothing until the likes are loaded. */
-export function LikeButton({ kind, text, likes }: Props) {
+/** A like button with the number of likes and the latest people. Missing until the likes are loaded. */
+export function LikeButton({ kind, text, likes, children }: Props) {
   const queryClient = useQueryClient()
   const { mutate, isPending, error } = useMutation({
     mutationFn: ({ id, likedByMe }: Likes) => setLiked(kind, id, !likedByMe),
@@ -22,7 +22,7 @@ export function LikeButton({ kind, text, likes }: Props) {
       if (kind === 'posts') void queryClient.invalidateQueries({ queryKey: ['posts', 'author'] })
     },
   })
-  if (!likes) return null
+  if (!likes) return children ? <div className="likes">{children}</div> : null
 
   return (
     <div className="likes">
@@ -36,6 +36,7 @@ export function LikeButton({ kind, text, likes }: Props) {
       >
         <span aria-hidden="true">{likes.likedByMe ? '♥' : '♡'}</span> {likes.count}
       </button>
+      {children}
       {likes.count > 0 && <LikedBy likes={likes} />}
       {error && <ErrorMessage error={error} />}
     </div>

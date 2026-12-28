@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import { getComments, getPost, type Comment } from '../api/client'
 import { CommentForm } from '../components/CommentForm'
 import { LikeButton } from '../components/LikeButton'
@@ -17,6 +17,7 @@ export function PostPage() {
   const postId = Number(useParams().postId)
   const { viewerId } = useViewer()
   const navigate = useNavigate()
+  const { hash } = useLocation()
   const post = useQuery({ queryKey: ['post', postId], queryFn: () => getPost(postId) })
   const comments = useQuery({
     queryKey: ['comments', postId],
@@ -83,7 +84,8 @@ export function PostPage() {
           </li>
         ))}
       </ul>
-      <CommentForm postId={postId} />
+      {/* Waits for the comments, because they would push the field down */}
+      <CommentForm postId={postId} isFocused={hash === '#comment' && !comments.isPending} />
     </>
   )
 }

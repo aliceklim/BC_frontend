@@ -45,8 +45,8 @@ const notifications = createClient<NotificationPaths>(options)
 const achievements = createClient<AchievementPaths>(options)
 
 const COMMENTS_LIMIT = 100
-/** The backend sends the likes of this many posts, comments or albums per call. */
-const LIKES_LIMIT = 100
+/** The backend sends the likes or the number of comments of this many things per call. */
+const IDS_LIMIT = 100
 
 type Result<T> = { data?: T; error?: unknown; response: Response }
 
@@ -161,9 +161,20 @@ export function deleteComment(id: number): Promise<void> {
 
 export async function getLikes(kind: LikeKind, ids: number[]): Promise<Likes[]> {
   const calls: Promise<Likes[]>[] = []
-  for (let start = 0; start < ids.length; start += LIKES_LIMIT) {
-    const params = { query: { ids: ids.slice(start, start + LIKES_LIMIT) } }
+  for (let start = 0; start < ids.length; start += IDS_LIMIT) {
+    const params = { query: { ids: ids.slice(start, start + IDS_LIMIT) } }
     calls.push(unwrap(posts.GET(`/api/v1/${kind}/likes`, { params })))
+  }
+  return (await Promise.all(calls)).flat()
+}
+
+export type CommentCount = PostComponents['schemas']['CommentCountDto']
+
+export async function getCommentCounts(postIds: number[]): Promise<CommentCount[]> {
+  const calls: Promise<CommentCount[]>[] = []
+  for (let start = 0; start < postIds.length; start += IDS_LIMIT) {
+    const params = { query: { postIds: postIds.slice(start, start + IDS_LIMIT) } }
+    calls.push(unwrap(posts.GET('/api/v1/comments/counts', { params })))
   }
   return (await Promise.all(calls)).flat()
 }

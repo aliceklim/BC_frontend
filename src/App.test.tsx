@@ -372,6 +372,9 @@ beforeEach(() => {
       return new Response('', { status: 200 })
     }
     if (path === '/posts/7') return json(published.find((item) => (item as typeof post).id === 7))
+    if (path === '/comments/counts') {
+      return json(url.searchParams.getAll('postIds').map((id) => ({ postId: Number(id), count: id === '7' ? comments.length : 0 })))
+    }
     if (path === '/comments/7') return json({ content: comments })
     if (path === '/comments/edit') {
       if (commentError) return json({ message: commentError.message }, commentError.status)
@@ -1546,4 +1549,26 @@ it('offers to write a first post when there is nothing to add', async () => {
   renderApp('/albums/5')
   await user.click(await screen.findByRole('button', { name: 'Add posts' }))
   expect(await screen.findByRole('link', { name: 'Write your first one' })).toHaveAttribute('href', `/users/${ALICE}`)
+})
+
+it('shows the number of comments in the feed and opens the post ready to comment', async () => {
+  comments = twoComments()
+  feed = [{ id: 7, content: 'Hello world', authorId: ALICE, publishedAt: '2026-12-26T21:24:51' }, ...feedPosts(2)]
+  const user = userEvent.setup()
+  renderApp('/feed', BOB)
+  const link = await screen.findByRole('link', { name: 'Comment on post: Hello world, 2 comments' })
+  expect(link).toHaveTextContent('2')
+  expect(screen.getByRole('link', { name: 'Comment on post: Feed post 1., 0 comments' })).toHaveTextContent('0')
+  expect(requests.filter((request) => request.url.pathname.endsWith('/comments/counts'))).toHaveLength(1)
+
+  await user.click(link)
+  expect(await screen.findByText('From Alice')).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByLabelText('Add a comment')).toHaveFocus())
+})
+
+it('does not move to the comment field when a post is opened in another way', async () => {
+  comments = twoComments()
+  renderApp('/posts/7', BOB)
+  expect(await screen.findByText('From Alice')).toBeInTheDocument()
+  expect(screen.getByLabelText('Add a comment')).not.toHaveFocus()
 })

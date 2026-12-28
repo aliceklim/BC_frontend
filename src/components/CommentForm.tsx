@@ -1,10 +1,16 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { addComment, MAX_TEXT_LENGTH } from '../api/client'
 import { useViewer } from '../user/viewer'
 import { ErrorMessage } from './Status'
 
-export function CommentForm({ postId }: { postId: number }) {
+type Props = { postId: number; /** Puts the cursor in the field as soon as this becomes true. */ isFocused?: boolean }
+
+export function CommentForm({ postId, isFocused = false }: Props) {
+  const field = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    if (isFocused) field.current?.focus()
+  }, [isFocused])
   const { viewerId } = useViewer()
   const [text, setText] = useState('')
   const queryClient = useQueryClient()
@@ -29,6 +35,7 @@ export function CommentForm({ postId }: { postId: number }) {
     >
       <label htmlFor="comment">Add a comment</label>
       <textarea
+        ref={field}
         id="comment"
         rows={3}
         maxLength={MAX_TEXT_LENGTH}
