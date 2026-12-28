@@ -71,6 +71,7 @@ export function PostPage() {
           <li key={comment.id} className="comment">
             <span className="muted">
               <UserName userId={comment.authorId} /> · {formatDate(comment.createdAt)}
+              {comment.editedAt && <span title={`Edited ${formatDate(comment.editedAt)}`}> · edited</span>}
             </span>
             {withOwnActions(
               comment,

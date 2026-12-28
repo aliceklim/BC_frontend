@@ -375,7 +375,7 @@ beforeEach(() => {
     if (path === '/comments/7') return json({ content: comments })
     if (path === '/comments/edit') {
       if (commentError) return json({ message: commentError.message }, commentError.status)
-      comments = comments.map((item) => ((item as { id: number }).id === body.id ? { ...item, content: body.content } : item))
+      comments = comments.map((item) => ((item as { id: number }).id === body.id ? { ...item, content: body.content, editedAt: [2026, 12, 26, 21, 45] } : item))
       return json(body)
     }
     if (request.method === 'DELETE' && /^\/comments\/\d+$/.test(path)) {
@@ -941,6 +941,9 @@ it('edits only your own comment', async () => {
   await user.click(screen.getByRole('button', { name: 'Save' }))
 
   expect(await screen.findByText('Better comment')).toBeInTheDocument()
+  // Only the changed comment gets the mark
+  expect(screen.getByText(/edited/).closest('li')).toHaveTextContent('Better comment')
+  expect(screen.getByTitle('Edited 26 Dec 2026, 21:45')).toBeInTheDocument()
   expect(screen.queryByLabelText('Edit comment')).not.toBeInTheDocument()
   expect(requests.find((request) => request.url.pathname.endsWith('/comments/edit'))!.body).toEqual({
     id: 2,
