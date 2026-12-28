@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getDrafts, publishPost, type Post } from '../api/client'
 import { formatDate } from '../lib/dates'
 import { useViewer } from '../user/viewer'
+import { HiddenNote } from './HiddenNote'
 import { OwnPostActions } from './OwnPostActions'
 import { ErrorMessage } from './Status'
 
@@ -22,6 +23,7 @@ function Draft({ draft }: { draft: Post }) {
         }
       >
         <p className="content">{draft.content}</p>
+        {draft.hidden && <HiddenNote kind="draft" />}
         <span className="muted">Saved {formatDate(draft.createdAt)}</span>
         {error && <ErrorMessage error={error} />}
       </OwnPostActions>

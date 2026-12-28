@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { getComments, getPost, type Comment } from '../api/client'
 import { CommentForm } from '../components/CommentForm'
+import { HiddenNote } from '../components/HiddenNote'
 import { LikeButton } from '../components/LikeButton'
 import { OwnCommentActions } from '../components/OwnCommentActions'
 import { OwnPostActions } from '../components/OwnPostActions'
@@ -40,7 +41,12 @@ export function PostPage() {
       children
     )
 
-  const content = <h1 className="content">{post.data.content}</h1>
+  const content = (
+    <>
+      <h1 className="content">{post.data.content}</h1>
+      {post.data.hidden && <HiddenNote kind="post" />}
+    </>
+  )
   return (
     <>
       <article className="post">
@@ -78,6 +84,7 @@ export function PostPage() {
               comment,
               <>
                 <p className="content">{comment.content}</p>
+                {comment.hidden && <HiddenNote kind="comment" />}
                 <LikeButton kind="comments" text={comment.content} likes={commentLikes.likesOf(comment.id)} />
               </>,
             )}

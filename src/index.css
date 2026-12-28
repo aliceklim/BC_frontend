@@ -185,6 +185,13 @@ button:disabled {
   outline-offset: 2px;
 }
 
+.hidden-note {
+  margin: 0.5rem 0;
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--error);
+  font-size: 0.875rem;
+}
+
 .status {
   color: var(--muted);
   margin: 1rem 0;

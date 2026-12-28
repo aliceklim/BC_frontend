@@ -1572,3 +1572,20 @@ it('does not move to the comment field when a post is opened in another way', as
   expect(await screen.findByText('From Alice')).toBeInTheDocument()
   expect(screen.getByLabelText('Add a comment')).not.toHaveFocus()
 })
+
+it('tells authors why nobody else sees their post or comment', async () => {
+  published = [{ ...post, hidden: true }]
+  const badDraft = { id: 8, content: 'Bad draft', authorId: ALICE, hidden: true }
+  drafts = [badDraft]
+  comments = [
+    { id: 1, postId: 7, content: 'Bad comment', authorId: ALICE, hidden: true },
+    { id: 2, postId: 7, content: 'Good comment', authorId: ALICE, hidden: false },
+  ]
+  const user = userEvent.setup()
+  renderApp(`/users/${ALICE}`, ALICE)
+  expect(await screen.findByText(/^This draft has a forbidden word/)).toBeInTheDocument()
+
+  await user.click(await screen.findByRole('link', { name: /Only you can see this post/ }))
+  expect(await screen.findByText(/^Only you can see this post, because it has a forbidden word/)).toBeInTheDocument()
+  expect((await screen.findByText(/^Only you can see this comment/)).closest('li')).toHaveTextContent('Bad comment')
+})
