@@ -50,6 +50,7 @@ type Recommendation = { id: string; authorId: string; content: string; confirmed
 let recommendations: Record<string, Recommendation[]>
 type MentorshipRequest = { id: string; requesterId: string; receiverId: string; message: string; status: string; createdAt: string; declineReason: string | null; askAgainAt: string | null }
 let mentorshipRequests: MentorshipRequest[]
+let recommendationRequests: (MentorshipRequest & { skillIds: string[] })[]
 let mentorships: { mentorId: string; menteeId: string }[]
 let mentorshipError: string | null
 type EarnedBadge = { badge: string; title: string; description: string; earnedAt: string | null }
@@ -97,6 +98,7 @@ beforeEach(() => {
   recommendations = {}
   notifications = []
   mentorshipRequests = []
+  recommendationRequests = []
   mentorships = []
   mentorshipError = null
   badges = {}
@@ -209,11 +211,25 @@ beforeEach(() => {
       )
       return json({ content: all.slice(page * peoplePageSize, (page + 1) * peoplePageSize), last: (page + 1) * peoplePageSize >= all.length })
     }
+    if (path.includes('/recommendation-request')) {
+      const [, , id, , target] = path.split('/')
+      if (request.method === 'GET') {
+        return json({
+          received: recommendationRequests.filter((item) => item.receiverId === viewer && item.status === 'PENDING'),
+          sent: recommendationRequests.filter((item) => item.requesterId === viewer),
+        })
+      }
+      if (target) recommendationRequests = recommendationRequests.filter((item) => item.id !== target)
+      else if (request.method === 'DELETE') recommendationRequests = recommendationRequests.filter((item) => item.receiverId !== id)
+      else recommendationRequests.push({ ...mentorshipRequest(viewer, id, body.message), skillIds: body.skillIds })
+      return new Response(null, { status: 204 })
+    }
     if (path.includes('/recommendations')) {
       const [, , id, , action] = path.split('/')
       const list = recommendations[id] ?? []
       if (request.method === 'PUT') {
         const old = list.find((item) => item.authorId === viewer)
+        recommendationRequests = recommendationRequests.filter((item) => item.requesterId !== id || item.receiverId !== viewer)
         const saved = { id: 'r9', createdAt: '2026-12-27T10:00:00', ...old, ...body, authorId: viewer }
         recommendations[id] = [saved, ...list.filter((item) => item !== old)]
         return json(saved)
@@ -226,6 +242,8 @@ beforeEach(() => {
       const skillIds = list.flatMap((item) => item.confirmedSkillIds)
       return json({
         writtenByMe: list.some((item) => item.authorId === viewer),
+        writtenForMe: (recommendations[viewer] ?? []).some((item) => item.authorId === id),
+        myRequest: recommendationRequests.find((item) => item.requesterId === viewer && item.receiverId === id) ?? null,
         confirmedSkills: [...new Set(skillIds)].map((skillId) => ({
           skillId,
           count: skillIds.filter((other) => other === skillId).length,
@@ -1169,7 +1187,7 @@ it('asks someone to be your mentor and takes it back', async () => {
   expect(requests.find((request) => request.method === 'PUT')!.body).toEqual({ message: 'Teach me Kafka' })
   expect(screen.queryByRole('button', { name: 'Ask to be my mentor' })).not.toBeInTheDocument()
 
-  await user.click(await screen.findByRole('button', { name: 'Take back your request to Bob Smith' }))
+  await user.click(await screen.findByRole('button', { name: 'Take back your mentorship request to Bob Smith' }))
   expect(await screen.findByRole('button', { name: 'Ask to be my mentor' })).toBeInTheDocument()
 })
 
@@ -1207,7 +1225,7 @@ it('declines a request with an optional reason', async () => {
   mentorshipRequests = [mentorshipRequest(BOB, ALICE, 'Teach me Java')]
   const user = userEvent.setup()
   renderApp(`/users/${ALICE}`)
-  await user.click(await screen.findByRole('button', { name: 'Decline the request from Bob Smith' }))
+  await user.click(await screen.findByRole('button', { name: 'Decline the mentorship request from Bob Smith' }))
   await user.type(screen.getByLabelText(/^Reason/), 'No time')
   await user.click(screen.getByRole('button', { name: 'Decline request' }))
   await waitFor(() => expect(screen.queryByText('Teach me Java')).not.toBeInTheDocument())
@@ -1232,4 +1250,62 @@ it("shows someone else's mentorships without buttons to end them", async () => {
   // Bob already is your mentor
   expect(screen.queryByRole('button', { name: 'Ask to be my mentor' })).not.toBeInTheDocument()
   expect(requests.some((request) => request.url.pathname.endsWith('/mentorship-requests'))).toBe(false)
+})
+
+it('tells about recommendation requests', async () => {
+  notifications = [notification(2, 'RECOMMENDATION_REQUESTED'), notification(1, 'RECOMMENDATION_DECLINED')]
+  renderApp('/notifications')
+  expect(await screen.findByText(/asked you for a recommendation/)).toBeInTheDocument()
+  for (const name of ['See your requests', 'your request for a recommendation']) {
+    expect(screen.getByRole('link', { name })).toHaveAttribute('href', `/users/${ALICE}`)
+  }
+})
+
+it('asks for a recommendation with skills and takes it back', async () => {
+  users[ALICE] = { ...users[ALICE], skills: [{ id: 's1', title: 'Java' }, { id: 's2', title: 'Kafka' }] }
+  const user = userEvent.setup()
+  renderApp(`/users/${BOB}`)
+  await user.click(await screen.findByRole('button', { name: 'Ask for a recommendation' }))
+  await user.type(screen.getByLabelText('Your message to Bob Smith'), ' Please ')
+  await user.click(await screen.findByRole('checkbox', { name: 'Kafka' }))
+  await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+  await user.click(await screen.findByRole('button', { name: 'Take back your recommendation request to Bob Smith' }))
+  expect(requests.find((request) => request.method === 'PUT')!.body).toEqual({ message: 'Please', skillIds: ['s2'] })
+  expect(await screen.findByRole('button', { name: 'Ask for a recommendation' })).toBeInTheDocument()
+})
+
+it('answers a request by writing the recommendation', async () => {
+  recommendationRequests = [{ ...mentorshipRequest(BOB, ALICE, 'We built the feed together'), skillIds: ['s1'] }]
+  const user = userEvent.setup()
+  renderApp(`/users/${ALICE}`)
+  expect(await screen.findByText('We built the feed together')).toBeInTheDocument()
+  const write = await screen.findByRole('button', { name: 'Write a recommendation for Bob Smith' })
+  await waitFor(() => expect(write).toBeEnabled())
+  await user.click(write)
+  expect(screen.getByText('They would like you to confirm: Java')).toBeInTheDocument()
+  // The author decides which skills to confirm
+  expect(screen.getByRole('checkbox', { name: 'Java' })).not.toBeChecked()
+  await user.type(screen.getByLabelText('Your recommendation'), 'Great teammate')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+
+  await waitFor(() => expect(screen.queryByText('We built the feed together')).not.toBeInTheDocument())
+  expect(recommendations[BOB][0]).toMatchObject({ authorId: ALICE, content: 'Great teammate', confirmedSkillIds: [] })
+})
+
+it('declines a recommendation request', async () => {
+  recommendationRequests = [{ ...mentorshipRequest(BOB, ALICE, 'Please'), skillIds: [] }]
+  const user = userEvent.setup()
+  renderApp(`/users/${ALICE}`)
+  await user.click(await screen.findByRole('button', { name: 'Decline the recommendation request from Bob Smith' }))
+  await user.click(screen.getByRole('button', { name: 'Decline request' }))
+  await waitFor(() => expect(screen.queryByText('Please')).not.toBeInTheDocument())
+  expect(requests.find((request) => request.method === 'PUT')!.body).toEqual({ reason: '' })
+})
+
+it('does not offer to ask someone who already recommended you', async () => {
+  recommendations = { [ALICE]: [{ ...fromAlice(), authorId: BOB }] }
+  renderApp(`/users/${BOB}`)
+  expect(await screen.findByRole('button', { name: 'Write a recommendation' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Ask for a recommendation' })).not.toBeInTheDocument()
 })

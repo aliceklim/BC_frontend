@@ -382,13 +382,43 @@ export function deleteRecommendation(userId: string, recommendationId: string): 
   )
 }
 
+export type RecommendationRequest = UserComponents['schemas']['RecommendationRequestDto']
+export type RecommendationRequests = UserComponents['schemas']['RecommendationRequestsDto']
+
+/** Asks this person to recommend the logged-in user and to confirm these skills. */
+export function askForRecommendation(userId: string, message: string, skillIds: string[]): Promise<void> {
+  return checkOk(
+    users.PUT('/api/v1/users/{userId}/recommendation-request', {
+      params: { path: { userId } },
+      body: { message, skillIds },
+    }),
+  )
+}
+
+export function takeBackRecommendationRequest(userId: string): Promise<void> {
+  return checkOk(users.DELETE('/api/v1/users/{userId}/recommendation-request', { params: { path: { userId } } }))
+}
+
+export function getOwnRecommendationRequests(): Promise<RecommendationRequests> {
+  return unwrap(users.GET('/api/v1/users/me/recommendation-requests'))
+}
+
+export function declineRecommendationRequest(requestId: string, reason: string): Promise<void> {
+  return checkOk(
+    users.PUT('/api/v1/users/me/recommendation-requests/{requestId}/decline', {
+      params: { path: { requestId } },
+      body: { reason },
+    }),
+  )
+}
+
 export type MentorshipInfo = UserComponents['schemas']['MentorshipDto']
 export type MentorshipRequest = UserComponents['schemas']['MentorshipRequestDto']
 export type MentorshipRequests = UserComponents['schemas']['MentorshipRequestsDto']
 export type MentorshipRole = 'mentors' | 'mentees'
 
-/** For messages and reasons. The backend refuses longer ones. */
-export const MAX_MENTORSHIP_TEXT_LENGTH = 1000
+/** For the messages and reasons of requests. The backend refuses longer ones. */
+export const MAX_REQUEST_TEXT_LENGTH = 1000
 
 /** The mentors and mentees of a user, and what the logged-in user asked them. */
 export function getMentorship(userId: string): Promise<MentorshipInfo> {

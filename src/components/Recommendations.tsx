@@ -6,6 +6,7 @@ import { useRecommendationSummary } from '../user/useRecommendationSummary'
 import { useViewer } from '../user/viewer'
 import { DeleteQuestion } from './OwnTextActions'
 import { RecommendationForm } from './RecommendationForm'
+import { AskForRecommendation, OwnRecommendationRequests } from './RecommendationRequests'
 import { ErrorMessage, Loading } from './Status'
 import { UserName } from './UserName'
 
@@ -27,6 +28,7 @@ export function Recommendations({ user, isOwn }: { user: Person; isOwn: boolean 
   return (
     <>
       <h2>Recommendations</h2>
+      {isOwn && <OwnRecommendationRequests />}
       {list.isPending && <Loading />}
       {list.isSuccess && recommendations.length === 0 && <p className="status">No recommendations yet.</p>}
       <ul className="list">
@@ -55,6 +57,7 @@ export function Recommendations({ user, isOwn }: { user: Person; isOwn: boolean 
         )}
       </div>
       {isWriting && <RecommendationForm user={user} onClose={() => setIsWriting(false)} />}
+      {!isOwn && summary.data && <AskForRecommendation user={user} summary={summary.data} />}
     </>
   )
 }

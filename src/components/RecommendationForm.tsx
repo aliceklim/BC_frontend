@@ -1,6 +1,13 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { MAX_TEXT_LENGTH, saveRecommendation, type Recommendation, type User } from '../api/client'
+import {
+  getOwnRecommendationRequests,
+  MAX_TEXT_LENGTH,
+  saveRecommendation,
+  type Recommendation,
+  type User,
+} from '../api/client'
+import { SkillChoice } from './SkillChoice'
 import { ErrorMessage } from './Status'
 
 type Props = { user: User & { id: string }; /** The one to change, or nothing for a new one. */ old?: Recommendation; onClose: () => void }
@@ -11,12 +18,21 @@ export function RecommendationForm({ user, old, onClose }: Props) {
   const [confirmed, setConfirmed] = useState(old?.confirmedSkillIds ?? [])
   const skills = user.skills?.flatMap(({ id, title }) => (id ? [{ id, title }] : [])) ?? []
   const content = text.trim()
+  const requests = useQuery({
+    queryKey: ['recommendations', 'requests'],
+    queryFn: getOwnRecommendationRequests,
+    enabled: !old,
+  })
+  const request = old ? undefined : requests.data?.received?.find(({ requesterId }) => requesterId === user.id)
+  const requested = skills.filter(({ id }) => request?.skillIds?.includes(id))
+  const fieldId = `recommendation-${user.id}`
   const { mutate, isPending, error } = useMutation({
     // Leaves out confirmed skills that the person has removed since then
     mutationFn: () =>
       saveRecommendation(user.id, content, skills.map(({ id }) => id).filter((id) => confirmed.includes(id))),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['recommendations', user.id] })
+      // All of them, because a new recommendation also closes the request for it
+      await queryClient.invalidateQueries({ queryKey: ['recommendations'] })
       onClose()
     },
   })
@@ -29,9 +45,9 @@ export function RecommendationForm({ user, old, onClose }: Props) {
         if (content && !isPending) mutate()
       }}
     >
-      <label htmlFor="recommendation">Your recommendation</label>
+      <label htmlFor={fieldId}>Your recommendation</label>
       <textarea
-        id="recommendation"
+        id={fieldId}
         rows={4}
         autoFocus
         maxLength={MAX_TEXT_LENGTH}
@@ -39,23 +55,16 @@ export function RecommendationForm({ user, old, onClose }: Props) {
         disabled={isPending}
         onChange={(event) => setText(event.target.value)}
       />
-      {skills.length > 0 && (
-        <fieldset disabled={isPending}>
-          <legend>Skills you can confirm (optional)</legend>
-          {skills.map(({ id, title }) => (
-            <label key={id}>
-              <input
-                type="checkbox"
-                checked={confirmed.includes(id)}
-                onChange={({ target }) =>
-                  setConfirmed((ids) => (target.checked ? [...ids, id] : ids.filter((other) => other !== id)))
-                }
-              />{' '}
-              {title}
-            </label>
-          ))}
-        </fieldset>
+      {requested.length > 0 && (
+        <p className="muted">They would like you to confirm: {requested.map(({ title }) => title).join(', ')}</p>
       )}
+      <SkillChoice
+        legend="Skills you can confirm (optional)"
+        skills={skills}
+        chosen={confirmed}
+        disabled={isPending}
+        onChange={setConfirmed}
+      />
       {error && <ErrorMessage error={error} />}
       <div className="actions">
         <button type="submit" disabled={!content || isPending}>

@@ -63,7 +63,7 @@ export interface components {
             /** Format: int64 */
             id?: number;
             /** @enum {string} */
-            type?: "POST_LIKED" | "COMMENT_LIKED" | "POST_COMMENTED" | "FOLLOWED" | "RECOMMENDED" | "MENTORSHIP_REQUESTED" | "MENTORSHIP_ACCEPTED" | "MENTORSHIP_DECLINED" | "BADGE_EARNED";
+            type?: "POST_LIKED" | "COMMENT_LIKED" | "POST_COMMENTED" | "FOLLOWED" | "RECOMMENDED" | "RECOMMENDATION_REQUESTED" | "RECOMMENDATION_DECLINED" | "MENTORSHIP_REQUESTED" | "MENTORSHIP_ACCEPTED" | "MENTORSHIP_DECLINED" | "BADGE_EARNED";
             /** Format: uuid */
             actorId?: string;
             /** Format: int64 */
@@ -80,9 +80,9 @@ export interface components {
             totalPages?: number;
             /** Format: int64 */
             totalElements?: number;
+            pageable?: components["schemas"]["PageableObject"];
             /** Format: int32 */
             numberOfElements?: number;
-            pageable?: components["schemas"]["PageableObject"];
             first?: boolean;
             last?: boolean;
             /** Format: int32 */

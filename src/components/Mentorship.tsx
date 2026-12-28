@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import {
   acceptMentorshipRequest,
@@ -7,28 +7,19 @@ import {
   endMentorship,
   getMentorship,
   getOwnMentorshipRequests,
-  MAX_MENTORSHIP_TEXT_LENGTH,
   takeBackMentorshipRequest,
   type MentorshipRequest,
   type MentorshipRole,
   type User,
 } from '../api/client'
-import { formatDate, formatDay } from '../lib/dates'
-import { fullName, useUser } from '../user/useUser'
+import { useChange } from '../lib/useChange'
+import { fullName, useName } from '../user/useUser'
 import { useViewer } from '../user/viewer'
+import { DeclineForm, OwnRequests, RequestForm, SentRequest } from './Requests'
 import { ErrorMessage, Loading } from './Status'
 import { UserName } from './UserName'
 
 type Person = User & { id: string }
-
-/** Changes something about mentorships, then loads all of them again. */
-function useChange(change: (text: string) => Promise<void>) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: change,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['mentorship'] }),
-  })
-}
 
 /** Mentors and mentees of this person. Your own profile also has your requests. */
 export function Mentorship({ user, isOwn }: { user: Person; isOwn: boolean }) {
@@ -42,7 +33,11 @@ export function Mentorship({ user, isOwn }: { user: Person; isOwn: boolean }) {
   return (
     <>
       <h2>Mentorship</h2>
-      {isOwn && <OwnRequests />}
+      {isOwn && (
+        <OwnRequests kind="mentorship" load={getOwnMentorshipRequests} onTakeBack={takeBackMentorshipRequest}>
+          {(requestId, requesterId) => <Answer requestId={requestId} requesterId={requesterId} />}
+        </OwnRequests>
+      )}
       {isPending && <Loading />}
       {error && <ErrorMessage error={error} onRetry={() => void refetch()} />}
       {data && mentorIds.length + menteeIds.length === 0 && <p className="status">No mentors or mentees yet.</p>}
@@ -75,7 +70,7 @@ function People({ title, role, userIds, isOwn }: PeopleProps) {
 function EndMentorship({ role, userId }: { role: MentorshipRole; userId: string }) {
   const name = useName(userId)
   const [isAsking, setIsAsking] = useState(false)
-  const { mutate, isPending, error } = useChange(() => endMentorship(role, userId))
+  const { mutate, isPending, error } = useChange('mentorship', () => endMentorship(role, userId))
 
   if (!isAsking) {
     return (
@@ -107,130 +102,43 @@ function EndMentorship({ role, userId }: { role: MentorshipRole; userId: string 
   )
 }
 
-/** Requests to you that wait for an answer, and the ones you sent. */
-function OwnRequests() {
-  const { data, error, refetch } = useQuery({
-    queryKey: ['mentorship', 'requests'],
-    queryFn: getOwnMentorshipRequests,
-  })
-  const received = data?.received ?? []
-  const sent = data?.sent ?? []
-
-  return (
-    <>
-      {error && <ErrorMessage error={error} onRetry={() => void refetch()} />}
-      {received.length > 0 && (
-        <>
-          <h3>Waiting for your answer</h3>
-          <ul className="list" aria-label="Waiting for your answer">
-            {received.map((request) => (
-              <li key={request.id} className="card">
-                {request.requesterId && request.id && (
-                  <ReceivedRequest request={request} requestId={request.id} requesterId={request.requesterId} />
-                )}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {sent.length > 0 && (
-        <>
-          <h3>Your requests</h3>
-          <ul className="list" aria-label="Your requests">
-            {sent.map((request) => (
-              <li key={request.id} className="card">
-                {request.receiverId && (
-                  <>
-                    <UserName userId={request.receiverId} />
-                    <SentRequest request={request} receiverId={request.receiverId} />
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </>
-  )
-}
-
-type ReceivedRequestProps = { request: MentorshipRequest; requestId: string; requesterId: string }
-
-function ReceivedRequest({ request, requestId, requesterId }: ReceivedRequestProps) {
+function Answer({ requestId, requesterId }: { requestId: string; requesterId: string }) {
   const name = useName(requesterId)
   const [isDeclining, setIsDeclining] = useState(false)
-  const accept = useChange(() => acceptMentorshipRequest(requestId))
+  const accept = useChange('mentorship', () => acceptMentorshipRequest(requestId))
 
-  return (
-    <>
-      <span className="muted">
-        <UserName userId={requesterId} /> · {formatDate(request.createdAt)}
-      </span>
-      <p className="content">{request.message}</p>
-      {isDeclining ? (
-        <TextForm
-          id={`decline-${requestId}`}
-          label="Reason (optional, only they will see it)"
-          action="Decline request"
-          isOptional
-          onSend={(reason) => declineMentorshipRequest(requestId, reason)}
-          onClose={() => setIsDeclining(false)}
-        />
-      ) : (
-        <div className="actions">
-          <button
-            type="button"
-            aria-label={`Accept ${name} as your mentee`}
-            disabled={accept.isPending}
-            onClick={() => accept.mutate('')}
-          >
-            {accept.isPending ? 'Accepting…' : 'Accept'}
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            aria-label={`Decline the request from ${name}`}
-            disabled={accept.isPending}
-            onClick={() => setIsDeclining(true)}
-          >
-            Decline
-          </button>
-        </div>
-      )}
-      {accept.error && <ErrorMessage error={accept.error} />}
-    </>
-  )
-}
-
-/** Only for the person who asked. */
-function SentRequest({ request, receiverId }: { request: MentorshipRequest; receiverId: string }) {
-  const name = useName(receiverId)
-  const { mutate, isPending, error } = useChange(() => takeBackMentorshipRequest(receiverId))
-
-  if (request.status === 'REJECTED') {
+  if (isDeclining) {
     return (
-      <>
-        <p>Your request was declined. You can ask again on {formatDay(request.askAgainAt)}.</p>
-        {request.declineReason && <p className="content muted">Reason: {request.declineReason}</p>}
-      </>
+      <DeclineForm
+        kind="mentorship"
+        requestId={requestId}
+        onDecline={(reason) => declineMentorshipRequest(requestId, reason)}
+        onClose={() => setIsDeclining(false)}
+      />
     )
   }
   return (
     <>
-      <p className="content">{request.message}</p>
-      <span className="muted">Waiting for an answer since {formatDate(request.createdAt)}</span>
       <div className="actions">
         <button
           type="button"
-          className="secondary"
-          aria-label={`Take back your request to ${name}`}
-          disabled={isPending}
-          onClick={() => mutate('')}
+          aria-label={`Accept ${name} as your mentee`}
+          disabled={accept.isPending}
+          onClick={() => accept.mutate('')}
         >
-          {isPending ? 'Taking back…' : 'Take back'}
+          {accept.isPending ? 'Accepting…' : 'Accept'}
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          aria-label={`Decline the mentorship request from ${name}`}
+          disabled={accept.isPending}
+          onClick={() => setIsDeclining(true)}
+        >
+          Decline
         </button>
       </div>
-      {error && <ErrorMessage error={error} />}
+      {accept.error && <ErrorMessage error={accept.error} />}
     </>
   )
 }
@@ -245,13 +153,19 @@ function Ask({ user, menteeIds, request }: { user: Person; menteeIds: string[]; 
     return (
       <div className="card">
         <strong>Your request to be mentored</strong>
-        <SentRequest request={request} receiverId={user.id} />
+        <SentRequest
+          kind="mentorship"
+          request={request}
+          receiverId={user.id}
+          onTakeBack={takeBackMentorshipRequest}
+        />
       </div>
     )
   }
   if (isWriting) {
     return (
-      <TextForm
+      <RequestForm
+        kind="mentorship"
         id="mentorship-message"
         label={`What would you like to learn from ${fullName(user)}?`}
         action="Send request"
@@ -265,55 +179,4 @@ function Ask({ user, menteeIds, request }: { user: Person; menteeIds: string[]; 
       Ask to be my mentor
     </button>
   )
-}
-
-type TextFormProps = {
-  id: string
-  label: string
-  action: string
-  isOptional?: boolean
-  onSend: (text: string) => Promise<void>
-  onClose: () => void
-}
-
-function TextForm({ id, label, action, isOptional = false, onSend, onClose }: TextFormProps) {
-  const [text, setText] = useState('')
-  const { mutate, isPending, error } = useChange(onSend)
-  const content = text.trim()
-  const canSend = (isOptional || content !== '') && !isPending
-
-  return (
-    <form
-      className="text-form"
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (canSend) mutate(content, { onSuccess: onClose })
-      }}
-    >
-      <label htmlFor={id}>{label}</label>
-      <textarea
-        id={id}
-        rows={3}
-        autoFocus
-        maxLength={MAX_MENTORSHIP_TEXT_LENGTH}
-        value={text}
-        disabled={isPending}
-        onChange={(event) => setText(event.target.value)}
-      />
-      {error && <ErrorMessage error={error} />}
-      <div className="actions">
-        <button type="submit" disabled={!canSend}>
-          {isPending ? 'Sending…' : action}
-        </button>
-        <button type="button" className="secondary" disabled={isPending} onClick={onClose}>
-          Cancel
-        </button>
-      </div>
-    </form>
-  )
-}
-
-function useName(userId: string): string {
-  const { data } = useUser(userId)
-  return data ? fullName(data) : 'this person'
 }
