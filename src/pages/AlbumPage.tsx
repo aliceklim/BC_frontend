@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
-import { deleteAlbum, getAlbum, getAlbumPosts, type Album } from '../api/client'
+import { Link, useNavigate, useParams } from 'react-router'
+import { deleteAlbum, getAlbum, getAlbumPosts, type Album, type Post } from '../api/client'
 import { AlbumForm } from '../components/AlbumForm'
+import { AlbumPostChoice } from '../components/AlbumPostChoice'
 import { LikeButton } from '../components/LikeButton'
 import { DeleteQuestion } from '../components/OwnTextActions'
 import { PostList } from '../components/PostList'
@@ -25,6 +26,7 @@ export function AlbumPage() {
   const isOwn = album.data.authorId === viewerId
   return (
     <>
+      <Link to={`/users/${album.data.authorId}/albums`}>← All albums</Link>
       <article className="post">
         <h1 className="content">{album.data.title}</h1>
         <p className="muted">
@@ -40,12 +42,24 @@ export function AlbumPage() {
       <h2>Posts</h2>
       {posts.error && <ErrorMessage error={posts.error} onRetry={() => void posts.refetch()} />}
       {posts.isPending && <Loading />}
-      {posts.data?.length === 0 && (
-        <p className="status">
-          {isOwn ? 'No posts yet. Open one of your posts to add it to this album.' : 'No posts yet.'}
-        </p>
+      {posts.data && <AlbumPosts key={`posts-${albumId}`} albumId={albumId} posts={posts.data} isOwn={isOwn} />}
+    </>
+  )
+}
+
+function AlbumPosts({ albumId, posts, isOwn }: { albumId: number; posts: Post[]; isOwn: boolean }) {
+  const [isChoosing, setIsChoosing] = useState(false)
+
+  if (isChoosing) return <AlbumPostChoice albumId={albumId} chosen={posts} onClose={() => setIsChoosing(false)} />
+  return (
+    <>
+      {posts.length === 0 && <p className="status">No posts yet.</p>}
+      <PostList posts={posts} />
+      {isOwn && (
+        <button type="button" className={posts.length > 0 ? 'secondary' : undefined} onClick={() => setIsChoosing(true)}>
+          {posts.length > 0 ? 'Add or remove posts' : 'Add posts'}
+        </button>
       )}
-      {posts.data && <PostList posts={posts.data} />}
     </>
   )
 }

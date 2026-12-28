@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import { createAlbum, updateAlbum, type Album } from '../api/client'
 import { VISIBILITIES } from '../lib/albums'
 import { Field } from './Field'
@@ -8,6 +9,7 @@ import { ErrorMessage } from './Status'
 /** Creates an album, or changes the old one. */
 export function AlbumForm({ old, onClose }: { old?: Album; onClose: () => void }) {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const [title, setTitle] = useState(old?.title ?? '')
   const [description, setDescription] = useState(old?.description ?? '')
   const [visibility, setVisibility] = useState<Album['visibility']>(old?.visibility ?? 'ALL_USERS')
@@ -16,9 +18,11 @@ export function AlbumForm({ old, onClose }: { old?: Album; onClose: () => void }
       const values = { title: title.trim(), description: description.trim(), visibility }
       return old ? updateAlbum(old.id, values) : createAlbum(values)
     },
-    onSuccess: async () => {
+    onSuccess: async (saved) => {
       await queryClient.invalidateQueries({ queryKey: ['albums'] })
       onClose()
+      // A new album is empty, and its page is the place to add posts
+      if (!old) void navigate(`/albums/${saved.id}`)
     },
   })
   const canSave = title.trim() !== '' && !isPending

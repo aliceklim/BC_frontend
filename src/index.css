@@ -103,6 +103,18 @@ a {
   text-decoration: none;
 }
 
+.card.choice {
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 0.75rem;
+  cursor: pointer;
+}
+
+.choice input {
+  margin-top: 0.3rem;
+}
+
+.choice:hover,
 a.card:hover {
   border-color: var(--accent);
 }

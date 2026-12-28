@@ -1375,11 +1375,14 @@ it('creates an album on your own profile', async () => {
   await user.selectOptions(screen.getByLabelText('Who can see it'), 'Only my followers')
   await user.click(screen.getByRole('button', { name: 'Save album' }))
 
+  // Opens the new album, because the next thing to do is adding posts
+  expect(await screen.findByRole('heading', { name: 'Travel' })).toBeInTheDocument()
+  expect(albums[0]).toMatchObject({ title: 'Travel', visibility: 'ONLY_SUBSCRIBERS' })
+
+  await user.click(await screen.findByRole('link', { name: '← All albums' }))
   const card = await screen.findByRole('link', { name: /Travel/ })
   expect(card).toHaveAttribute('href', '/albums/50')
   expect(card).toHaveTextContent('0 posts · Only my followers')
-  expect(albums[0]).toMatchObject({ title: 'Travel', visibility: 'ONLY_SUBSCRIBERS' })
-  expect(screen.queryByLabelText('Album title')).not.toBeInTheDocument()
 })
 
 it('keeps the form open and says why an album was not saved', async () => {
@@ -1403,7 +1406,7 @@ it("shows someone else's album with its posts and likes it, without edit buttons
   expect(await screen.findByRole('heading', { name: 'Kafka' })).toBeInTheDocument()
   expect(screen.getByText('All about queues')).toBeInTheDocument()
   expect(await screen.findByRole('link', { name: /Hello world/ })).toHaveAttribute('href', '/posts/7')
-  expect(screen.queryByRole('button', { name: /Edit|Delete|Create album/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Edit|Delete|Create album|Add/ })).not.toBeInTheDocument()
 
   await user.click(await screen.findByRole('button', { name: 'Like album: Kafka' }))
   expect(await screen.findByText('Liked by you')).toBeInTheDocument()
@@ -1500,4 +1503,44 @@ it("says when someone else has no skills or goals, and never asks for their requ
   await user.click(screen.getByRole('link', { name: 'Goals' }))
   expect(await screen.findByText('No goals yet.')).toBeInTheDocument()
   expect(requests.some((request) => request.url.pathname.endsWith('-requests'))).toBe(false)
+})
+
+it('adds posts on the page of your album and takes them out', async () => {
+  albums = [{ ...kafkaAlbum(), postIds: [] }]
+  const user = userEvent.setup()
+  renderApp('/albums/5')
+  await user.click(await screen.findByRole('button', { name: 'Add posts' }))
+  const box = await screen.findByRole('checkbox', { name: 'Hello world' })
+  await user.click(box)
+  await waitFor(() => expect(box).toBeChecked())
+  expect(albums[0].postIds).toEqual([7])
+
+  await user.click(screen.getByRole('button', { name: 'Done' }))
+  expect(screen.getByRole('link', { name: /Hello world/ })).toHaveAttribute('href', '/posts/7')
+
+  await user.click(screen.getByRole('button', { name: 'Add or remove posts' }))
+  await user.click(await screen.findByRole('checkbox', { name: 'Hello world' }))
+  await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Hello world' })).not.toBeChecked())
+  await user.click(screen.getByRole('button', { name: 'Done' }))
+  expect(screen.getByText('No posts yet.')).toBeInTheDocument()
+})
+
+it('says why a post could not be added', async () => {
+  albums = [{ ...kafkaAlbum(), postIds: [] }]
+  albumError = 'An album can have at most 100 posts'
+  const user = userEvent.setup()
+  renderApp('/albums/5')
+  await user.click(await screen.findByRole('button', { name: 'Add posts' }))
+  await user.click(await screen.findByRole('checkbox', { name: 'Hello world' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('at most 100 posts')
+  expect(screen.getByRole('checkbox', { name: 'Hello world' })).not.toBeChecked()
+})
+
+it('offers to write a first post when there is nothing to add', async () => {
+  published = []
+  albums = [{ ...kafkaAlbum(), postIds: [] }]
+  const user = userEvent.setup()
+  renderApp('/albums/5')
+  await user.click(await screen.findByRole('button', { name: 'Add posts' }))
+  expect(await screen.findByRole('link', { name: 'Write your first one' })).toHaveAttribute('href', `/users/${ALICE}`)
 })
