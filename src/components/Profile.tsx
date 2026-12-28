@@ -8,6 +8,7 @@ import { Avatar } from './Avatar'
 import { Badges } from './Badges'
 import { FollowButton } from './FollowButton'
 import { Goals } from './Goals'
+import { Mentorship } from './Mentorship'
 import { PictureForm } from './PictureForm'
 import { ProfileForm } from './ProfileForm'
 import { Recommendations } from './Recommendations'
@@ -50,6 +51,7 @@ export function Profile({ user }: { user: User & { id: string } }) {
       <Badges userId={user.id} isOwn={isOwn} />
       <Skills user={user} isOwn={isOwn} />
       <Goals user={user} isOwn={isOwn} />
+      <Mentorship user={user} isOwn={isOwn} />
       <Recommendations user={user} isOwn={isOwn} />
     </section>
   )

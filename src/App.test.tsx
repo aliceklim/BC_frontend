@@ -48,6 +48,10 @@ let followers: Record<string, string[]>
 type Recommendation = { id: string; authorId: string; content: string; confirmedSkillIds: string[]; createdAt: string }
 /** By the ID of the person they are about. */
 let recommendations: Record<string, Recommendation[]>
+type MentorshipRequest = { id: string; requesterId: string; receiverId: string; message: string; status: string; createdAt: string; declineReason: string | null; askAgainAt: string | null }
+let mentorshipRequests: MentorshipRequest[]
+let mentorships: { mentorId: string; menteeId: string }[]
+let mentorshipError: string | null
 type EarnedBadge = { badge: string; title: string; description: string; earnedAt: string | null }
 /** Earned badges by user ID. */
 let badges: Record<string, EarnedBadge[]>
@@ -72,6 +76,17 @@ let commentError: { status: number; message: string } | null
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
+const mentorshipRequest = (requesterId: string, receiverId: string, message: string): MentorshipRequest => ({
+  id: 'm1',
+  requesterId,
+  receiverId,
+  message,
+  status: 'PENDING',
+  createdAt: '2026-12-28T10:00:00',
+  declineReason: null,
+  askAgainAt: null,
+})
+
 beforeEach(() => {
   comments = []
   requests = []
@@ -81,6 +96,9 @@ beforeEach(() => {
   likes = {}
   recommendations = {}
   notifications = []
+  mentorshipRequests = []
+  mentorships = []
+  mentorshipError = null
   badges = {}
   likeError = null
   feed = []
@@ -213,6 +231,33 @@ beforeEach(() => {
           count: skillIds.filter((other) => other === skillId).length,
         })),
       })
+    }
+    if (/\/(mentorship|mentorship-requests|mentors|mentees)(\/|$)/.test(path)) {
+      const [, , id, kind, target, answer] = path.split('/')
+      const done = () => new Response(null, { status: 204 })
+      if (request.method !== 'GET' && mentorshipError) return json({ message: mentorshipError }, 400)
+      const sent = mentorshipRequests.filter((item) => item.requesterId === viewer)
+      if (kind === 'mentorship-requests' && !target) {
+        const received = mentorshipRequests.filter((item) => item.receiverId === viewer && item.status === 'PENDING')
+        return json({ received, sent })
+      }
+      if (kind === 'mentorship-requests') {
+        const asked = mentorshipRequests.find((item) => item.id === target)!
+        mentorshipRequests = mentorshipRequests.filter((item) => item !== asked)
+        if (answer === 'accept') mentorships.push({ mentorId: viewer, menteeId: asked.requesterId })
+        return done()
+      }
+      if (kind === 'mentorship' && request.method === 'GET') {
+        return json({
+          mentorIds: mentorships.filter((item) => item.menteeId === id).map((item) => item.mentorId),
+          menteeIds: mentorships.filter((item) => item.mentorId === id).map((item) => item.menteeId),
+          myRequest: sent.find((item) => item.receiverId === id) ?? null,
+        })
+      }
+      if (kind === 'mentorship' && request.method === 'PUT') mentorshipRequests.push(mentorshipRequest(viewer, id, body.message))
+      else if (kind === 'mentorship') mentorshipRequests = mentorshipRequests.filter((item) => !sent.includes(item) || item.receiverId !== id)
+      else mentorships = mentorships.filter((item) => (kind === 'mentors' ? item.menteeId !== viewer || item.mentorId !== target : item.mentorId !== viewer || item.menteeId !== target))
+      return done()
     }
     if (path.startsWith('/users/')) {
       const id = path.slice('/users/'.length)
@@ -1049,6 +1094,20 @@ it('loads older notifications and does not mark read ones again', async () => {
   expect(requests.filter((request) => request.method === 'PUT')).toEqual([])
 })
 
+it('tells about mentorship requests and answers', async () => {
+  notifications = [
+    notification(3, 'MENTORSHIP_REQUESTED'),
+    notification(2, 'MENTORSHIP_ACCEPTED'),
+    notification(1, 'MENTORSHIP_DECLINED'),
+  ]
+  renderApp('/notifications')
+  expect(await screen.findByText(/asked you to be their mentor/)).toBeInTheDocument()
+  expect(screen.getByText(/accepted your request and is now your mentor/)).toBeInTheDocument()
+  for (const name of ['See your requests', 'your mentorship request']) {
+    expect(screen.getByRole('link', { name })).toHaveAttribute('href', `/users/${ALICE}`)
+  }
+})
+
 it('says when there are no notifications', async () => {
   renderApp('/notifications')
   expect(await screen.findByText(/^Nothing yet/)).toBeInTheDocument()
@@ -1096,4 +1155,81 @@ it('tells about a new badge', async () => {
   renderApp('/notifications')
   expect(await screen.findByText(/You earned the badge/)).toHaveTextContent('You earned the badge Storyteller')
   expect(screen.getByRole('link', { name: 'Storyteller' })).toHaveAttribute('href', `/users/${ALICE}`)
+})
+
+it('asks someone to be your mentor and takes it back', async () => {
+  const user = userEvent.setup()
+  renderApp(`/users/${BOB}`)
+  await user.click(await screen.findByRole('button', { name: 'Ask to be my mentor' }))
+  expect(screen.getByRole('button', { name: 'Send request' })).toBeDisabled()
+  await user.type(screen.getByLabelText('What would you like to learn from Bob Smith?'), ' Teach me Kafka ')
+  await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+  expect(await screen.findByText('Teach me Kafka')).toBeInTheDocument()
+  expect(requests.find((request) => request.method === 'PUT')!.body).toEqual({ message: 'Teach me Kafka' })
+  expect(screen.queryByRole('button', { name: 'Ask to be my mentor' })).not.toBeInTheDocument()
+
+  await user.click(await screen.findByRole('button', { name: 'Take back your request to Bob Smith' }))
+  expect(await screen.findByRole('button', { name: 'Ask to be my mentor' })).toBeInTheDocument()
+})
+
+it('keeps the message when asking fails', async () => {
+  mentorshipError = 'You already asked this person'
+  const user = userEvent.setup()
+  renderApp(`/users/${BOB}`)
+  await user.click(await screen.findByRole('button', { name: 'Ask to be my mentor' }))
+  await user.type(screen.getByLabelText(/What would you like/), 'Please')
+  await user.click(screen.getByRole('button', { name: 'Send request' }))
+  expect(await screen.findByText('You already asked this person')).toBeInTheDocument()
+  expect(screen.getByLabelText(/What would you like/)).toHaveValue('Please')
+})
+
+it('accepts a request and ends the mentorship later', async () => {
+  mentorshipRequests = [mentorshipRequest(BOB, ALICE, 'Teach me Java')]
+  const user = userEvent.setup()
+  renderApp(`/users/${ALICE}`)
+  expect(await screen.findByText('Teach me Java')).toBeInTheDocument()
+  await user.click(await screen.findByRole('button', { name: 'Accept Bob Smith as your mentee' }))
+
+  const mentees = await screen.findByRole('list', { name: 'Mentees' })
+  expect(within(mentees).getByRole('link', { name: /Bob Smith/ })).toBeInTheDocument()
+  expect(screen.queryByText('Teach me Java')).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'End mentorship with Bob Smith' }))
+  expect(mentorships).toHaveLength(1)
+  await user.click(screen.getByRole('button', { name: 'Yes, end it' }))
+  expect(await screen.findByText('No mentors or mentees yet.')).toBeInTheDocument()
+  expect(requests.at(-1)!.method).toBe('GET')
+  expect(requests.some((request) => request.url.pathname.endsWith(`/me/mentees/${BOB}`))).toBe(true)
+})
+
+it('declines a request with an optional reason', async () => {
+  mentorshipRequests = [mentorshipRequest(BOB, ALICE, 'Teach me Java')]
+  const user = userEvent.setup()
+  renderApp(`/users/${ALICE}`)
+  await user.click(await screen.findByRole('button', { name: 'Decline the request from Bob Smith' }))
+  await user.type(screen.getByLabelText(/^Reason/), 'No time')
+  await user.click(screen.getByRole('button', { name: 'Decline request' }))
+  await waitFor(() => expect(screen.queryByText('Teach me Java')).not.toBeInTheDocument())
+  expect(requests.find((request) => request.method === 'PUT')!.body).toEqual({ reason: 'No time' })
+})
+
+it('shows why a request was declined and when to ask again', async () => {
+  mentorshipRequests = [
+    { ...mentorshipRequest(ALICE, BOB, 'Please'), status: 'REJECTED', declineReason: 'No time', askAgainAt: '2027-03-28T10:00:00' },
+  ]
+  renderApp(`/users/${BOB}`)
+  expect(await screen.findByText(/You can ask again on 28 Mar 2027/)).toBeInTheDocument()
+  expect(screen.getByText('Reason: No time')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Ask to be my mentor' })).not.toBeInTheDocument()
+})
+
+it("shows someone else's mentorships without buttons to end them", async () => {
+  mentorships = [{ mentorId: BOB, menteeId: ALICE }]
+  renderApp(`/users/${BOB}`)
+  expect(await screen.findByRole('list', { name: 'Mentees' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /End mentorship/ })).not.toBeInTheDocument()
+  // Bob already is your mentor
+  expect(screen.queryByRole('button', { name: 'Ask to be my mentor' })).not.toBeInTheDocument()
+  expect(requests.some((request) => request.url.pathname.endsWith('/mentorship-requests'))).toBe(false)
 })

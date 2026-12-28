@@ -63,7 +63,7 @@ export interface components {
             /** Format: int64 */
             id?: number;
             /** @enum {string} */
-            type?: "POST_LIKED" | "COMMENT_LIKED" | "POST_COMMENTED" | "FOLLOWED" | "RECOMMENDED" | "BADGE_EARNED";
+            type?: "POST_LIKED" | "COMMENT_LIKED" | "POST_COMMENTED" | "FOLLOWED" | "RECOMMENDED" | "MENTORSHIP_REQUESTED" | "MENTORSHIP_ACCEPTED" | "MENTORSHIP_DECLINED" | "BADGE_EARNED";
             /** Format: uuid */
             actorId?: string;
             /** Format: int64 */
@@ -82,9 +82,9 @@ export interface components {
             totalElements?: number;
             /** Format: int32 */
             numberOfElements?: number;
+            pageable?: components["schemas"]["PageableObject"];
             first?: boolean;
             last?: boolean;
-            pageable?: components["schemas"]["PageableObject"];
             /** Format: int32 */
             size?: number;
             content?: components["schemas"]["NotificationDto"][];
@@ -94,19 +94,19 @@ export interface components {
             empty?: boolean;
         };
         PageableObject: {
-            paged?: boolean;
-            unpaged?: boolean;
             /** Format: int32 */
             pageNumber?: number;
             /** Format: int32 */
             pageSize?: number;
+            paged?: boolean;
+            unpaged?: boolean;
             /** Format: int64 */
             offset?: number;
             sort?: components["schemas"]["SortObject"];
         };
         SortObject: {
-            unsorted?: boolean;
             sorted?: boolean;
+            unsorted?: boolean;
             empty?: boolean;
         };
         UnreadCountDto: {

@@ -382,6 +382,57 @@ export function deleteRecommendation(userId: string, recommendationId: string): 
   )
 }
 
+export type MentorshipInfo = UserComponents['schemas']['MentorshipDto']
+export type MentorshipRequest = UserComponents['schemas']['MentorshipRequestDto']
+export type MentorshipRequests = UserComponents['schemas']['MentorshipRequestsDto']
+export type MentorshipRole = 'mentors' | 'mentees'
+
+/** For messages and reasons. The backend refuses longer ones. */
+export const MAX_MENTORSHIP_TEXT_LENGTH = 1000
+
+/** The mentors and mentees of a user, and what the logged-in user asked them. */
+export function getMentorship(userId: string): Promise<MentorshipInfo> {
+  return unwrap(users.GET('/api/v1/users/{userId}/mentorship', { params: { path: { userId } } }))
+}
+
+export function askForMentorship(userId: string, message: string): Promise<void> {
+  return checkOk(
+    users.PUT('/api/v1/users/{userId}/mentorship/request', { params: { path: { userId } }, body: { message } }),
+  )
+}
+
+export function takeBackMentorshipRequest(userId: string): Promise<void> {
+  return checkOk(users.DELETE('/api/v1/users/{userId}/mentorship/request', { params: { path: { userId } } }))
+}
+
+export function getOwnMentorshipRequests(): Promise<MentorshipRequests> {
+  return unwrap(users.GET('/api/v1/users/me/mentorship-requests'))
+}
+
+export function acceptMentorshipRequest(requestId: string): Promise<void> {
+  return checkOk(
+    users.PUT('/api/v1/users/me/mentorship-requests/{requestId}/accept', { params: { path: { requestId } } }),
+  )
+}
+
+export function declineMentorshipRequest(requestId: string, reason: string): Promise<void> {
+  return checkOk(
+    users.PUT('/api/v1/users/me/mentorship-requests/{requestId}/decline', {
+      params: { path: { requestId } },
+      body: { reason },
+    }),
+  )
+}
+
+/** Ends it with one of your mentors or one of your mentees. */
+export function endMentorship(role: MentorshipRole, userId: string): Promise<void> {
+  return checkOk(
+    role === 'mentors'
+      ? users.DELETE('/api/v1/users/me/mentors/{mentorId}', { params: { path: { mentorId: userId } } })
+      : users.DELETE('/api/v1/users/me/mentees/{menteeId}', { params: { path: { menteeId: userId } } }),
+  )
+}
+
 export const PICTURE_TYPES = ['image/jpeg', 'image/png']
 export const MAX_PICTURE_SIZE = 5 * 1024 * 1024
 

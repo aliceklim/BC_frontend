@@ -108,6 +108,20 @@ function WhatHappened({ notification: { type, postId, badgeTitle } }: { notifica
       )
     case 'FOLLOWED':
       return 'started following you'
+    case 'MENTORSHIP_REQUESTED':
+      return (
+        <>
+          asked you to be their mentor. <Link to={`/users/${viewerId}`}>See your requests</Link>
+        </>
+      )
+    case 'MENTORSHIP_ACCEPTED':
+      return 'accepted your request and is now your mentor'
+    case 'MENTORSHIP_DECLINED':
+      return (
+        <>
+          declined <Link to={`/users/${viewerId}`}>your mentorship request</Link>
+        </>
+      )
     case 'BADGE_EARNED':
       return (
         <>
