@@ -32,7 +32,6 @@ export function ProfileForm({ user, onClose }: { user: User; onClose: () => void
         if (isComplete(values) && !isPending) mutate()
       }}
     >
-      <h1>Edit profile</h1>
       <ProfileFields values={values} onChange={setValues} />
       {error && <ErrorMessage error={error} />}
       <div className="actions">

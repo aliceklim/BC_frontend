@@ -364,6 +364,7 @@ a.user-name > :last-child {
 
 .profile-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 1rem;
   margin: 1rem 0;
@@ -373,8 +374,68 @@ a.user-name > :last-child {
   margin-top: 0;
 }
 
-.picture-form {
-  margin-bottom: 1rem;
+.profile-name {
+  flex: 1 1 10rem;
+}
+
+.profile-top .follow {
+  margin-top: 0;
+}
+
+.tabs {
+  position: relative;
+  flex-wrap: nowrap;
+  gap: 0;
+  margin: 1.5rem 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* The line under the tabs. The open tab covers it, so it joins the content below. */
+  box-shadow: inset 0 -1px var(--border);
+}
+
+.tabs a {
+  flex: none;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem 0.5rem 0 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+  background: var(--surface);
+  text-decoration: none;
+}
+
+/* Neighbors share one border */
+.tabs a + a {
+  margin-left: -1px;
+}
+
+.tabs a:hover {
+  color: var(--text);
+}
+
+.tabs a:focus-visible {
+  outline-offset: -3px;
+}
+
+.tabs a[aria-current] {
+  position: relative;
+  z-index: 1;
+  border-top: 2px solid var(--accent);
+  border-bottom-color: var(--background);
+  padding-top: calc(0.5rem - 1px);
+  color: var(--text);
+  background: var(--background);
+}
+
+/* Only for screen readers */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .badge {

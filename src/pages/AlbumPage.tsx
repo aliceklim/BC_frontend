@@ -65,7 +65,7 @@ function OwnAlbumActions({ album }: { album: Album }) {
         note="Your posts stay."
         onDelete={async () => {
           await deleteAlbum(album.id)
-          void navigate(`/users/${viewerId}`, { replace: true })
+          void navigate(`/users/${viewerId}/albums`, { replace: true })
           await queryClient.invalidateQueries({ queryKey: ['albums', 'author', viewerId] })
         }}
         onClose={backToView}

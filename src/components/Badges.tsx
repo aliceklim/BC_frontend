@@ -14,7 +14,6 @@ export function Badges({ userId, isOwn }: { userId: string; isOwn: boolean }) {
 
   return (
     <>
-      <h2>Badges</h2>
       {isPending && <Loading />}
       {error && <ErrorMessage error={error} onRetry={() => void refetch()} />}
       {badges?.length === 0 && <p className="status">No badges yet.</p>}

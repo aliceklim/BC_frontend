@@ -20,11 +20,9 @@ export function Goals({ user, isOwn }: { user: User; isOwn: boolean }) {
   const active = goals.filter((goal) => goal.status !== 'COMPLETED')
   const completed = goals.filter((goal) => goal.status === 'COMPLETED')
 
-  if (!isOwn && goals.length === 0) return null
   return (
     <>
-      <h2>Goals</h2>
-      {goals.length === 0 && <p className="status">No goals yet. Create your first one.</p>}
+      {goals.length === 0 && <p className="status">No goals yet.{isOwn && ' Create your first one.'}</p>}
       <ul className="list">
         {[...active, ...completed].map((goal) => (
           <li key={goal.id} className="card">

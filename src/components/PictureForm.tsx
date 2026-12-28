@@ -43,7 +43,7 @@ export function PictureForm({ user }: { user: User & { id: string } }) {
     )
   }
   return (
-    <div className="picture-form">
+    <div>
       <input
         ref={input}
         type="file"

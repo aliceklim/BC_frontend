@@ -109,7 +109,7 @@ function WhatHappened({ notification: { type, postId, badgeTitle, albumId, album
     case 'RECOMMENDED':
       return (
         <>
-          wrote <Link to={`/users/${viewerId}`}>a recommendation</Link> for you
+          wrote <Link to={`/users/${viewerId}/recommendations`}>a recommendation</Link> for you
         </>
       )
     case 'FOLLOWED':
@@ -117,19 +117,19 @@ function WhatHappened({ notification: { type, postId, badgeTitle, albumId, album
     case 'RECOMMENDATION_REQUESTED':
       return (
         <>
-          asked you for a recommendation. <Link to={`/users/${viewerId}`}>See your requests</Link>
+          asked you for a recommendation. <Link to={`/users/${viewerId}/recommendations`}>See your requests</Link>
         </>
       )
     case 'RECOMMENDATION_DECLINED':
       return (
         <>
-          declined <Link to={`/users/${viewerId}`}>your request for a recommendation</Link>
+          declined <Link to={`/users/${viewerId}/recommendations`}>your request for a recommendation</Link>
         </>
       )
     case 'MENTORSHIP_REQUESTED':
       return (
         <>
-          asked you to be their mentor. <Link to={`/users/${viewerId}`}>See your requests</Link>
+          asked you to be their mentor. <Link to={`/users/${viewerId}/mentorship`}>See your requests</Link>
         </>
       )
     case 'MENTORSHIP_ACCEPTED':
@@ -137,13 +137,13 @@ function WhatHappened({ notification: { type, postId, badgeTitle, albumId, album
     case 'MENTORSHIP_DECLINED':
       return (
         <>
-          declined <Link to={`/users/${viewerId}`}>your mentorship request</Link>
+          declined <Link to={`/users/${viewerId}/mentorship`}>your mentorship request</Link>
         </>
       )
     case 'BADGE_EARNED':
       return (
         <>
-          You earned the badge <Link to={`/users/${viewerId}`}>{badgeTitle}</Link>
+          You earned the badge <Link to={`/users/${viewerId}/badges`}>{badgeTitle}</Link>
         </>
       )
   }

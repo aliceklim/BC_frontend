@@ -17,7 +17,6 @@ export function Albums({ userId, isOwn }: { userId: string; isOwn: boolean }) {
 
   return (
     <>
-      <h2>Albums</h2>
       {isPending && <Loading />}
       {error && <ErrorMessage error={error} onRetry={() => void refetch()} />}
       {data?.length === 0 && <p className="status">No albums yet.</p>}

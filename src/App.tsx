@@ -68,7 +68,7 @@ function LoggedInApp({ me }: { me: Me }) {
         <Route path="events/new" element={<NewEventPage />} />
         <Route path="events/:eventId" element={<EventPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
-        <Route path="users/:userId" element={<UserPage />} />
+        <Route path="users/:userId/:tab?" element={<UserPage />} />
         <Route path="albums/:albumId" element={<AlbumPage />} />
         <Route path="posts/:postId" element={<PostPage />} />
         <Route path="*" element={<h1>Page not found</h1>} />

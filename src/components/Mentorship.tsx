@@ -32,7 +32,6 @@ export function Mentorship({ user, isOwn }: { user: Person; isOwn: boolean }) {
 
   return (
     <>
-      <h2>Mentorship</h2>
       {isOwn && (
         <OwnRequests kind="mentorship" load={getOwnMentorshipRequests} onTakeBack={takeBackMentorshipRequest}>
           {(requestId, requesterId) => <Answer requestId={requestId} requesterId={requesterId} />}

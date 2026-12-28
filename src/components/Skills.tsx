@@ -25,11 +25,9 @@ export function Skills({ user, isOwn }: { user: User & { id: string }; isOwn: bo
   const remove = useMutation({ mutationFn: (skillId: string) => removeSkill(skillId), onSuccess: refresh })
   const skills = user.skills?.toSorted((a, b) => (a.title ?? '').localeCompare(b.title ?? '')) ?? []
 
-  if (!isOwn && skills.length === 0) return null
   return (
     <>
-      <h2>Skills</h2>
-      {skills.length === 0 && <p className="status">No skills yet. Add your first one.</p>}
+      {skills.length === 0 && <p className="status">No skills yet.{isOwn && ' Add your first one.'}</p>}
       <ul className="tags">
         {skills.map(({ id, title: name }) => (
           <li key={id}>

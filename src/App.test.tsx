@@ -703,9 +703,15 @@ it('edits your own profile', async () => {
 })
 
 it("shows someone else's skills and goals, but not their email or an edit button", async () => {
+  const user = userEvent.setup()
   renderApp(`/users/${BOB}`)
+  await user.click(await screen.findByRole('link', { name: 'Skills' }))
   expect(await screen.findByText('Java')).toBeInTheDocument()
-  expect(screen.getByText('Learn Kafka')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Remove Java' })).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('Add a skill')).not.toBeInTheDocument()
+  await user.click(screen.getByRole('link', { name: 'Goals' }))
+  expect(await screen.findByText('Learn Kafka')).toBeInTheDocument()
+  expect(screen.queryByText('Java')).not.toBeInTheDocument()
   expect(screen.queryByText('bob@example.com')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Edit profile' })).not.toBeInTheDocument()
 })
@@ -798,7 +804,7 @@ it('asks before deleting your event', async () => {
 
 it('adds and removes your skills', async () => {
   const user = userEvent.setup()
-  renderApp(`/users/${ALICE}`)
+  renderApp(`/users/${ALICE}/skills`)
   expect(await screen.findByText(/No skills yet/)).toBeInTheDocument()
   const box = screen.getByLabelText('Add a skill')
   await user.type(box, ' SQL {Enter}')
@@ -814,7 +820,7 @@ it('adds and removes your skills', async () => {
 
 it('creates, completes and deletes a goal', async () => {
   const user = userEvent.setup()
-  renderApp(`/users/${ALICE}`)
+  renderApp(`/users/${ALICE}/goals`)
   await user.type(await screen.findByLabelText(/New goal/), 'Go')
   expect(screen.getByRole('button', { name: 'Create goal' })).toBeDisabled()
   await user.type(screen.getByLabelText(/New goal/), ' deep')
@@ -835,7 +841,7 @@ it('allows three goals in progress, not counting completed ones', async () => {
   const goal = (id: string, status = 'ACTIVE') => ({ id, title: `Goal ${id}`, status })
   users[ALICE] = { ...users[ALICE], goals: [goal('1'), goal('2'), goal('3'), goal('4', 'COMPLETED')] }
   const user = userEvent.setup()
-  renderApp(`/users/${ALICE}`)
+  renderApp(`/users/${ALICE}/goals`)
   expect(await screen.findByText(/You can have 3 goals in progress/)).toBeInTheDocument()
   expect(screen.queryByLabelText(/New goal/)).not.toBeInTheDocument()
 
@@ -844,10 +850,9 @@ it('allows three goals in progress, not counting completed ones', async () => {
 })
 
 it("does not offer to change someone else's skills and goals", async () => {
-  renderApp(`/users/${BOB}`)
+  renderApp(`/users/${BOB}/goals`)
   await screen.findByText('Learn Kafka')
   expect(screen.queryByRole('button', { name: /Remove|Mark as completed|Delete/ })).not.toBeInTheDocument()
-  expect(screen.queryByLabelText('Add a skill')).not.toBeInTheDocument()
   expect(screen.queryByLabelText(/New goal/)).not.toBeInTheDocument()
 })
 
@@ -974,7 +979,7 @@ it('asks before deleting a comment', async () => {
 
 it('writes, changes and deletes a recommendation', async () => {
   const user = userEvent.setup()
-  renderApp(`/users/${BOB}`)
+  renderApp(`/users/${BOB}/recommendations`)
   expect(await screen.findByText('No recommendations yet.')).toBeInTheDocument()
   await user.click(await screen.findByRole('button', { name: 'Write a recommendation' }))
   expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
@@ -984,7 +989,6 @@ it('writes, changes and deletes a recommendation', async () => {
 
   expect(await screen.findByText('Great teammate')).toBeInTheDocument()
   expect(screen.getByText('Confirmed skills: Java')).toBeInTheDocument()
-  expect(await screen.findByTitle('Confirmed by 1 person')).toHaveTextContent('1')
   expect(requests.find((request) => request.method === 'PUT')!.body).toEqual({
     content: 'Great teammate',
     confirmedSkillIds: ['s1'],
@@ -1017,7 +1021,7 @@ const fromAlice = () => ({
 it('lets you delete, but not change, what others wrote about you', async () => {
   recommendations = { [BOB]: [fromAlice()] }
   const user = userEvent.setup()
-  renderApp(`/users/${BOB}`, BOB)
+  renderApp(`/users/${BOB}/recommendations`, BOB)
   await user.click(await screen.findByRole('button', { name: 'Delete recommendation: Knows Java well' }))
   expect(screen.queryByRole('button', { name: 'Edit your recommendation' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Write a recommendation' })).not.toBeInTheDocument()
@@ -1028,7 +1032,7 @@ it('lets you delete, but not change, what others wrote about you', async () => {
 it("does not offer to change recommendations between other people", async () => {
   users[NINA] = { id: NINA, name: 'Nina', surname: 'New' }
   recommendations = { [BOB]: [fromAlice()] }
-  renderApp(`/users/${BOB}`, NINA)
+  renderApp(`/users/${BOB}/recommendations`, NINA)
   expect(await screen.findByText('Knows Java well')).toBeInTheDocument()
   expect(await screen.findByRole('button', { name: 'Write a recommendation' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /^(Edit your|Delete) recommendation/ })).not.toBeInTheDocument()
@@ -1062,6 +1066,7 @@ const pictures = () => Array.from(document.querySelectorAll('img')).map((image) 
 it('uploads and removes your own picture', async () => {
   const user = userEvent.setup()
   renderApp(`/users/${ALICE}`)
+  await user.click(await screen.findByRole('button', { name: 'Edit profile' }))
   expect(await screen.findByText('AK')).toBeInTheDocument()
   await screen.findByRole('button', { name: 'Upload picture' })
   await user.upload(screen.getByLabelText('Picture file'), new File(['x'], 'me.png', { type: 'image/png' }))
@@ -1080,6 +1085,7 @@ it('uploads and removes your own picture', async () => {
 it('refuses wrong files before sending them, and shows what the backend says', async () => {
   const user = userEvent.setup({ applyAccept: false })
   renderApp(`/users/${ALICE}`)
+  await user.click(await screen.findByRole('button', { name: 'Edit profile' }))
   await screen.findByRole('button', { name: 'Upload picture' })
   const input = screen.getByLabelText('Picture file')
   await user.upload(input, new File(['x'], 'me.pdf', { type: 'application/pdf' }))
@@ -1134,7 +1140,7 @@ it('counts new notifications and marks them as read on their page', async () => 
   ])
   expect(screen.getAllByText('New')).toHaveLength(3)
   expect(screen.getAllByRole('link', { name: 'your post' })[0]).toHaveAttribute('href', '/posts/7')
-  expect(screen.getByRole('link', { name: 'a recommendation' })).toHaveAttribute('href', `/users/${ALICE}`)
+  expect(screen.getByRole('link', { name: 'a recommendation' })).toHaveAttribute('href', `/users/${ALICE}/recommendations`)
 
   expect(await screen.findByRole('link', { name: 'Notifications' })).toBeInTheDocument()
   const marked = requests.filter((request) => request.method === 'PUT')
@@ -1163,7 +1169,7 @@ it('tells about mentorship requests and answers', async () => {
   expect(await screen.findByText(/asked you to be their mentor/)).toBeInTheDocument()
   expect(screen.getByText(/accepted your request and is now your mentor/)).toBeInTheDocument()
   for (const name of ['See your requests', 'your mentorship request']) {
-    expect(screen.getByRole('link', { name })).toHaveAttribute('href', `/users/${ALICE}`)
+    expect(screen.getByRole('link', { name })).toHaveAttribute('href', `/users/${ALICE}/mentorship`)
   }
 })
 
@@ -1182,7 +1188,7 @@ const firstWords = {
 
 it('shows your earned badges first, and your progress for the others', async () => {
   badges = { [ALICE]: [firstWords] }
-  renderApp(`/users/${ALICE}`)
+  renderApp(`/users/${ALICE}/badges`)
 
   const earned = (await screen.findByText('First Words')).closest('li')!
   expect(earned).toHaveTextContent('Earned 27 Dec 2026')
@@ -1194,7 +1200,7 @@ it('shows your earned badges first, and your progress for the others', async () 
 
 it("shows someone else's badges without asking for progress", async () => {
   badges = { [BOB]: [firstWords] }
-  renderApp(`/users/${BOB}`)
+  renderApp(`/users/${BOB}/badges`)
 
   expect(await screen.findByText('First Words')).toBeInTheDocument()
   expect(screen.queryByText('Goal Getter')).not.toBeInTheDocument()
@@ -1203,7 +1209,7 @@ it("shows someone else's badges without asking for progress", async () => {
 })
 
 it('says when someone has no badges', async () => {
-  renderApp(`/users/${BOB}`)
+  renderApp(`/users/${BOB}/badges`)
   expect(await screen.findByText('No badges yet.')).toBeInTheDocument()
 })
 
@@ -1213,12 +1219,12 @@ it('tells about a new badge', async () => {
   ]
   renderApp('/notifications')
   expect(await screen.findByText(/You earned the badge/)).toHaveTextContent('You earned the badge Storyteller')
-  expect(screen.getByRole('link', { name: 'Storyteller' })).toHaveAttribute('href', `/users/${ALICE}`)
+  expect(screen.getByRole('link', { name: 'Storyteller' })).toHaveAttribute('href', `/users/${ALICE}/badges`)
 })
 
 it('asks someone to be your mentor and takes it back', async () => {
   const user = userEvent.setup()
-  renderApp(`/users/${BOB}`)
+  renderApp(`/users/${BOB}/mentorship`)
   await user.click(await screen.findByRole('button', { name: 'Ask to be my mentor' }))
   expect(screen.getByRole('button', { name: 'Send request' })).toBeDisabled()
   await user.type(screen.getByLabelText('What would you like to learn from Bob Smith?'), ' Teach me Kafka ')
@@ -1235,7 +1241,7 @@ it('asks someone to be your mentor and takes it back', async () => {
 it('keeps the message when asking fails', async () => {
   mentorshipError = 'You already asked this person'
   const user = userEvent.setup()
-  renderApp(`/users/${BOB}`)
+  renderApp(`/users/${BOB}/mentorship`)
   await user.click(await screen.findByRole('button', { name: 'Ask to be my mentor' }))
   await user.type(screen.getByLabelText(/What would you like/), 'Please')
   await user.click(screen.getByRole('button', { name: 'Send request' }))
@@ -1246,7 +1252,7 @@ it('keeps the message when asking fails', async () => {
 it('accepts a request and ends the mentorship later', async () => {
   mentorshipRequests = [mentorshipRequest(BOB, ALICE, 'Teach me Java')]
   const user = userEvent.setup()
-  renderApp(`/users/${ALICE}`)
+  renderApp(`/users/${ALICE}/mentorship`)
   expect(await screen.findByText('Teach me Java')).toBeInTheDocument()
   await user.click(await screen.findByRole('button', { name: 'Accept Bob Smith as your mentee' }))
 
@@ -1265,7 +1271,7 @@ it('accepts a request and ends the mentorship later', async () => {
 it('declines a request with an optional reason', async () => {
   mentorshipRequests = [mentorshipRequest(BOB, ALICE, 'Teach me Java')]
   const user = userEvent.setup()
-  renderApp(`/users/${ALICE}`)
+  renderApp(`/users/${ALICE}/mentorship`)
   await user.click(await screen.findByRole('button', { name: 'Decline the mentorship request from Bob Smith' }))
   await user.type(screen.getByLabelText(/^Reason/), 'No time')
   await user.click(screen.getByRole('button', { name: 'Decline request' }))
@@ -1277,7 +1283,7 @@ it('shows why a request was declined and when to ask again', async () => {
   mentorshipRequests = [
     { ...mentorshipRequest(ALICE, BOB, 'Please'), status: 'REJECTED', declineReason: 'No time', askAgainAt: '2027-03-28T10:00:00' },
   ]
-  renderApp(`/users/${BOB}`)
+  renderApp(`/users/${BOB}/mentorship`)
   expect(await screen.findByText(/You can ask again on 28 Mar 2027/)).toBeInTheDocument()
   expect(screen.getByText('Reason: No time')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Ask to be my mentor' })).not.toBeInTheDocument()
@@ -1285,7 +1291,7 @@ it('shows why a request was declined and when to ask again', async () => {
 
 it("shows someone else's mentorships without buttons to end them", async () => {
   mentorships = [{ mentorId: BOB, menteeId: ALICE }]
-  renderApp(`/users/${BOB}`)
+  renderApp(`/users/${BOB}/mentorship`)
   expect(await screen.findByRole('list', { name: 'Mentees' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /End mentorship/ })).not.toBeInTheDocument()
   // Bob already is your mentor
@@ -1298,14 +1304,14 @@ it('tells about recommendation requests', async () => {
   renderApp('/notifications')
   expect(await screen.findByText(/asked you for a recommendation/)).toBeInTheDocument()
   for (const name of ['See your requests', 'your request for a recommendation']) {
-    expect(screen.getByRole('link', { name })).toHaveAttribute('href', `/users/${ALICE}`)
+    expect(screen.getByRole('link', { name })).toHaveAttribute('href', `/users/${ALICE}/recommendations`)
   }
 })
 
 it('asks for a recommendation with skills and takes it back', async () => {
   users[ALICE] = { ...users[ALICE], skills: [{ id: 's1', title: 'Java' }, { id: 's2', title: 'Kafka' }] }
   const user = userEvent.setup()
-  renderApp(`/users/${BOB}`)
+  renderApp(`/users/${BOB}/recommendations`)
   await user.click(await screen.findByRole('button', { name: 'Ask for a recommendation' }))
   await user.type(screen.getByLabelText('Your message to Bob Smith'), ' Please ')
   await user.click(await screen.findByRole('checkbox', { name: 'Kafka' }))
@@ -1319,7 +1325,7 @@ it('asks for a recommendation with skills and takes it back', async () => {
 it('answers a request by writing the recommendation', async () => {
   recommendationRequests = [{ ...mentorshipRequest(BOB, ALICE, 'We built the feed together'), skillIds: ['s1'] }]
   const user = userEvent.setup()
-  renderApp(`/users/${ALICE}`)
+  renderApp(`/users/${ALICE}/recommendations`)
   expect(await screen.findByText('We built the feed together')).toBeInTheDocument()
   const write = await screen.findByRole('button', { name: 'Write a recommendation for Bob Smith' })
   await waitFor(() => expect(write).toBeEnabled())
@@ -1337,7 +1343,7 @@ it('answers a request by writing the recommendation', async () => {
 it('declines a recommendation request', async () => {
   recommendationRequests = [{ ...mentorshipRequest(BOB, ALICE, 'Please'), skillIds: [] }]
   const user = userEvent.setup()
-  renderApp(`/users/${ALICE}`)
+  renderApp(`/users/${ALICE}/recommendations`)
   await user.click(await screen.findByRole('button', { name: 'Decline the recommendation request from Bob Smith' }))
   await user.click(screen.getByRole('button', { name: 'Decline request' }))
   await waitFor(() => expect(screen.queryByText('Please')).not.toBeInTheDocument())
@@ -1346,7 +1352,7 @@ it('declines a recommendation request', async () => {
 
 it('does not offer to ask someone who already recommended you', async () => {
   recommendations = { [ALICE]: [{ ...fromAlice(), authorId: BOB }] }
-  renderApp(`/users/${BOB}`)
+  renderApp(`/users/${BOB}/recommendations`)
   expect(await screen.findByRole('button', { name: 'Write a recommendation' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Ask for a recommendation' })).not.toBeInTheDocument()
 })
@@ -1362,7 +1368,7 @@ const kafkaAlbum = (authorId = ALICE): Album => ({
 
 it('creates an album on your own profile', async () => {
   const user = userEvent.setup()
-  renderApp(`/users/${ALICE}`)
+  renderApp(`/users/${ALICE}/albums`)
   await user.click(await screen.findByRole('button', { name: 'Create album' }))
   expect(screen.getByRole('button', { name: 'Save album' })).toBeDisabled()
   await user.type(screen.getByLabelText('Album title'), ' Travel ')
@@ -1379,7 +1385,7 @@ it('creates an album on your own profile', async () => {
 it('keeps the form open and says why an album was not saved', async () => {
   albumError = 'You can have at most 100 albums'
   const user = userEvent.setup()
-  renderApp(`/users/${ALICE}`)
+  renderApp(`/users/${ALICE}/albums`)
   await user.click(await screen.findByRole('button', { name: 'Create album' }))
   await user.type(screen.getByLabelText('Album title'), 'Travel')
   await user.click(screen.getByRole('button', { name: 'Save album' }))
@@ -1391,7 +1397,7 @@ it('keeps the form open and says why an album was not saved', async () => {
 it("shows someone else's album with its posts and likes it, without edit buttons", async () => {
   albums = [kafkaAlbum()]
   const user = userEvent.setup()
-  renderApp(`/users/${ALICE}`, BOB)
+  renderApp(`/users/${ALICE}/albums`, BOB)
   await user.click(await screen.findByRole('link', { name: /Kafka/ }))
 
   expect(await screen.findByRole('heading', { name: 'Kafka' })).toBeInTheDocument()
@@ -1459,4 +1465,39 @@ it('tells you who liked your album', async () => {
   const link = await screen.findByRole('link', { name: 'Kafka' })
   expect(link).toHaveAttribute('href', '/albums/5')
   expect(link.closest('li')).toHaveTextContent('liked your album Kafka')
+})
+
+it('opens the tabs of a profile and shows requests that wait for an answer', async () => {
+  mentorshipRequests = [mentorshipRequest(BOB, ALICE, 'Teach me Java')]
+  const user = userEvent.setup()
+  renderApp(`/users/${ALICE}`)
+  expect(await screen.findByRole('link', { name: 'Posts' })).toHaveAttribute('aria-current', 'page')
+  expect(screen.queryByText('Teach me Java')).not.toBeInTheDocument()
+
+  await user.click(await screen.findByRole('link', { name: 'Mentorship, 1 waiting for your answer' }))
+  expect(await screen.findByText('Teach me Java')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Posts' })).not.toHaveAttribute('aria-current')
+  expect(screen.queryByLabelText('Write a post')).not.toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Alice Klim' })).toBeInTheDocument()
+})
+
+it('shows how many people confirmed a skill', async () => {
+  recommendations = { [BOB]: [fromAlice()] }
+  renderApp(`/users/${BOB}/skills`)
+  expect(await screen.findByTitle('Confirmed by 1 person')).toHaveTextContent('1')
+})
+
+it('opens the posts when the address has an unknown tab', async () => {
+  renderApp(`/users/${ALICE}/nonsense`)
+  expect(await screen.findByLabelText('Write a post')).toBeInTheDocument()
+})
+
+it("says when someone else has no skills or goals, and never asks for their requests", async () => {
+  users[NINA] = { id: NINA, name: 'Nina', surname: 'New' }
+  const user = userEvent.setup()
+  renderApp(`/users/${NINA}/skills`)
+  expect(await screen.findByText('No skills yet.')).toBeInTheDocument()
+  await user.click(screen.getByRole('link', { name: 'Goals' }))
+  expect(await screen.findByText('No goals yet.')).toBeInTheDocument()
+  expect(requests.some((request) => request.url.pathname.endsWith('-requests'))).toBe(false)
 })

@@ -28,7 +28,7 @@ export function PostAlbums({ postId }: { postId: number }) {
   if (albums.data.length === 0) {
     return (
       <p className="muted about">
-        To collect posts in albums, create one on <Link to={`/users/${viewerId}`}>your profile</Link>.
+        To collect posts in albums, create one on <Link to={`/users/${viewerId}/albums`}>your profile</Link>.
       </p>
     )
   }
